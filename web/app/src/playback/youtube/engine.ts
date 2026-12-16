@@ -7,6 +7,8 @@ import { timed, trackLog } from '../trackLog';
 import { botguard } from './botguard';
 import { config } from '@/config';
 import { ytAuthSnapshot } from '@/extension/useYtAuth';
+import { getLocalTrackById } from '@/data/localMusic/store';
+import { getDownloadedRecord } from '@/playback/download';
 import { isLossless, summary } from '@/addons/format';
 import { mimeTypeFor, MEDIA_SCHEME, proxied } from '@/addons/media';
 import { addonStreamFor, clearAddonLookups, isAddonKey, streamForKey, type ResolvedAddonStream } from '@/addons/resolve';
@@ -167,6 +169,8 @@ export class YouTubeEngine {
   private onYouTube: { videoId: string; meta: TrackMeta; kbps: number | null } | null = null;
   /** Stops the loaded track's addon lookup and second look; a new load, a stop, or a revert ends them. */
   private trackAbort: AbortController | null = null;
+  /** Native `<audio src=...>` mode active for Local Music / Offline Downloads (Shaka detached). */
+  private nativeAudioActive = false;
   private preferredCodecs: string[];
 
   /** Raised when a track can't be played at all, after every fallback. */
@@ -247,7 +251,63 @@ export class YouTubeEngine {
     const started = performance.now();
     trackLog.i(`loading at ${startSec.toFixed(1)}s`, videoId);
     try {
+      // Local Music & Offline Downloads play straight via Chromium `<audio src>` over `bitchord-local://`.
+      if (videoId.startsWith('local:')) {
+        const local = getLocalTrackById(videoId);
+        if (!local) throw new UnplayableError('This local audio file is missing or was removed.');
+        return await this.playNativeLocal(
+          videoId,
+          `bitchord-local://media/${encodeURIComponent(local.id)}`,
+          {
+            title: local.title,
+            author: local.artist,
+            durationSec: local.durationSec ?? 0,
+            thumbnailUrl: local.artworkUrl,
+            client: 'Local File',
+            format: local.bitDepth && local.sampleRateHz ? `${local.codec} ${local.bitDepth}-bit/${(local.sampleRateHz / 1000).toFixed(1)}kHz` : local.codec,
+            codec: local.codec,
+            sampleRateHz: local.sampleRateHz,
+            channels: local.channels,
+            bitDepth: local.bitDepth,
+          },
+          startSec,
+          autoplay,
+          generation,
+        );
+      }
+      if (!youtubeOnly && config.desktop) {
+        const dl = getDownloadedRecord(videoId);
+        if (dl) {
+          return await this.playNativeLocal(
+            videoId,
+            dl.streamUrl,
+            {
+              title: meta?.title || dl.title,
+              author: meta?.artist || dl.artist,
+              durationSec: meta?.durationSec || dl.durationSec || 0,
+              thumbnailUrl: meta?.artworkUrl || dl.thumbnailUrl,
+              client: 'Offline Download',
+              format: dl.format,
+              codec: dl.format,
+              sampleRateHz: null,
+              channels: null,
+              bitDepth: null,
+            },
+            startSec,
+            autoplay,
+            generation,
+          );
+        }
+      }
+
       const player = await this.ensurePlayer();
+      if (this.nativeAudioActive) {
+        this.audio.pause();
+        this.audio.removeAttribute('src');
+        this.audio.load();
+        await player.attach(this.audio);
+        this.nativeAudioActive = false;
+      }
       // An addon row the listener picked: its own stream, nothing else to fall back to.
       if (isAddonKey(videoId)) {
         const resolved = await timed('addon stream', videoId, () => streamForKey(videoId));
@@ -974,14 +1034,110 @@ export class YouTubeEngine {
 
   async stop(): Promise<void> {
     this.generation++;
+    this.loading = false;
     this.abandonTrack();
     this.current = null;
     this.direct = null;
     this.addonPlaying = null;
+    this.nativeAudioActive = false;
     await this.player?.unload();
     this.adapter?.dispose();
     this.adapter = null;
+    if (this.audio.getAttribute('src')) {
+      this.audio.pause();
+      this.audio.removeAttribute('src');
+      this.audio.load();
+    }
     collectGarbage();
+  }
+
+  private async playNativeLocal(
+    videoId: string,
+    url: string,
+    info: {
+      title: string;
+      author: string;
+      durationSec: number;
+      thumbnailUrl: string | null;
+      client: string;
+      format: string;
+      codec: string;
+      sampleRateHz: number | null;
+      channels: number | null;
+      bitDepth: number | null;
+    },
+    startSec: number,
+    autoplay: boolean,
+    generation: number,
+  ): Promise<LoadedTrack> {
+    if (this.player) {
+      await this.player.unload().catch(() => {});
+      await this.player.detach().catch(() => {});
+    }
+    this.adapter?.dispose();
+    this.adapter = null;
+    this.current = null;
+    this.direct = null;
+    this.proxyMedia = false;
+    this.onYouTube = null;
+    this.addonPlaying = null;
+    this.nativeAudioActive = true;
+
+    this.audio.crossOrigin = 'anonymous';
+    this.audio.src = url;
+    await new Promise<void>((resolve, reject) => {
+      const onReady = () => {
+        cleanup();
+        resolve();
+      };
+      const onErr = () => {
+        cleanup();
+        reject(new UnplayableError('Could not open local or offline audio file'));
+      };
+      const cleanup = () => {
+        this.audio.removeEventListener('loadedmetadata', onReady);
+        this.audio.removeEventListener('canplay', onReady);
+        this.audio.removeEventListener('error', onErr);
+      };
+      this.audio.addEventListener('loadedmetadata', onReady, { once: true });
+      this.audio.addEventListener('canplay', onReady, { once: true });
+      this.audio.addEventListener('error', onErr, { once: true });
+      this.audio.load();
+    });
+    this.checkCurrent(generation);
+
+    if (startSec > 0 && Number.isFinite(this.audio.duration) && startSec < this.audio.duration) {
+      this.audio.currentTime = startSec;
+    }
+    if (autoplay) {
+      await this.audio.play().catch((error: unknown) => {
+        if (!(error instanceof DOMException && error.name === 'NotAllowedError')) throw error;
+      });
+    }
+    if (generation === this.generation) this.loading = false;
+    const durationSec =
+      Number.isFinite(this.audio.duration) && this.audio.duration > 0 ? this.audio.duration : info.durationSec;
+
+    return {
+      videoId,
+      title: info.title,
+      author: info.author,
+      durationSec,
+      thumbnails: info.thumbnailUrl ? [{ url: info.thumbnailUrl, width: 512, height: 512 }] : [],
+      client: info.client,
+      addon: null,
+      format: info.format,
+      stream: {
+        codec: info.codec,
+        itag: null,
+        bitrateKbps: null,
+        sampleRateHz: info.sampleRateHz,
+        channels: info.channels,
+        bitDepth: info.bitDepth,
+        mode: 'addon',
+      },
+      loudnessDb: null,
+    };
   }
 }
 

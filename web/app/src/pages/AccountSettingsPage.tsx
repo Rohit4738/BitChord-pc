@@ -1,7 +1,8 @@
 import { SiDiscord, SiSpotify, SiYoutubemusic } from 'react-icons/si';
 import { MdOutlineExtension } from 'react-icons/md';
-import { History, Sparkles } from 'lucide-react';
+import { History, Radio, Sparkles } from 'lucide-react';
 import { config } from '@/config';
+import { useScrobbleSettings } from '@/scrobbling/scrobble';
 import { PageHeader } from '@/components/PageHeader';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { useDiscord } from '@/extension/useDiscord';
@@ -43,6 +44,16 @@ export default function AccountSettingsPage() {
         ? 'Not connected'
         : null;
 
+  const scrobble = useScrobbleSettings();
+  const scrobbleSummary =
+    scrobble.lastFmEnabled && scrobble.lastFmUsername && scrobble.listenBrainzEnabled && scrobble.listenBrainzUsername
+      ? 'Last.fm & ListenBrainz'
+      : scrobble.lastFmEnabled && scrobble.lastFmUsername
+        ? `Last.fm (${scrobble.lastFmUsername})`
+        : scrobble.listenBrainzEnabled && scrobble.listenBrainzUsername
+          ? `ListenBrainz (${scrobble.listenBrainzUsername})`
+          : 'Off';
+
   return (
     <div className={settingsUi.centered}>
       <PageHeader title="Account & Integrations" back fallback="/settings" />
@@ -61,6 +72,12 @@ export default function AccountSettingsPage() {
           {present && discord.state === 'ready' && discord.discord.available && (
             <LinkRow to="/settings/discord" icon={<Glyph Icon={SiDiscord} color="#5865f2" />} title="Discord" value={discordText} />
           )}
+          <LinkRow
+            to="/settings/scrobbling"
+            icon={<span className={settingsUi.integrationIcon} style={{ backgroundColor: '#ba0000', color: '#fff' }}><Radio size={14} /></span>}
+            title="Scrobbling"
+            value={scrobbleSummary}
+          />
           {!config.desktop && (
             <LinkRow
               to="/extension"

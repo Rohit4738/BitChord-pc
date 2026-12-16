@@ -4,7 +4,7 @@ import { addonStreamFor, streamForKey, type ResolvedAddonStream } from '@/addons
 import { isLossless } from '@/addons/format';
 import { useAddons } from '@/addons/store';
 import type { Track } from '@/data/music/types';
-import { desktop } from '@/desktop';
+import { desktop, type DownloadedTrack, type DownloadMetaInput } from '@/desktop';
 import { fetchTrackAudio } from '@/playback/automix/fetchAudio';
 import { premiumRouteActive } from '@/playback/youtube/premium';
 import { trackLog } from '@/playback/trackLog';
@@ -47,9 +47,48 @@ export function setDownloadSettings(change: Partial<DownloadSettings>): void {
 /** Tracks being saved, so a second click doesn't start a second copy. */
 interface DownloadsState {
   active: Record<string, number>;
+  items: DownloadedTrack[];
+  downloadedIds: Set<string>;
 }
 
-export const useDownloads = create<DownloadsState>()(() => ({ active: {} }));
+export const useDownloads = create<DownloadsState>()(() => ({
+  active: {},
+  items: [],
+  downloadedIds: new Set<string>(),
+}));
+
+export async function refreshDownloads(): Promise<DownloadedTrack[]> {
+  if (!desktop?.downloads?.list) return [];
+  try {
+    const items = await desktop.downloads.list();
+    useDownloads.setState({ items, downloadedIds: new Set(items.map((i) => i.videoId)) });
+    return items;
+  } catch {
+    return [];
+  }
+}
+
+export function getDownloadedRecord(videoId: string): DownloadedTrack | null {
+  return useDownloads.getState().items.find((i) => i.videoId === videoId) ?? null;
+}
+
+export function isDownloadedVideoId(videoId: string): boolean {
+  return useDownloads.getState().downloadedIds.has(videoId);
+}
+
+export async function removeDownloadedTrack(target: string): Promise<boolean> {
+  if (!desktop?.downloads?.delete) return false;
+  const ok = await desktop.downloads.delete(target);
+  if (ok) {
+    await refreshDownloads();
+    toast('Removed downloaded file');
+  }
+  return ok;
+}
+
+if (typeof window !== 'undefined' && desktop?.downloads?.list) {
+  void refreshDownloads();
+}
 
 const setProgress = (videoId: string, fraction: number | null) =>
   useDownloads.setState((s) => {
@@ -126,10 +165,11 @@ async function addonCopy(track: Track, quality: DownloadQuality): Promise<Resolv
   return quality === 'lossless' && isLossless(stream.format) !== true ? null : stream;
 }
 
-async function save(name: string, ext: string, bytes: Uint8Array): Promise<void> {
+async function save(name: string, ext: string, bytes: Uint8Array, meta: DownloadMetaInput): Promise<void> {
   if (desktop?.downloads) {
-    const path = await desktop.downloads.save(name, ext, bytes);
+    const path = await desktop.downloads.save(name, ext, bytes, meta);
     if (!path) throw new Error('the app refused the file');
+    void refreshDownloads();
     toast(`Downloaded “${name}”`, { label: 'Show', run: () => void desktop!.downloads!.reveal(path) }, 5000);
     return;
   }
@@ -173,7 +213,15 @@ export async function downloadTrack(track: Track): Promise<void> {
       });
       file = { bytes: new Uint8Array(audio.bytes), ext: extensionFor(audio.mime, null) };
     }
-    await save(name, file.ext, file.bytes);
+    await save(name, file.ext, file.bytes, {
+      videoId: id,
+      title: track.title,
+      artist: artists,
+      album: track.album?.name ?? null,
+      durationSec: track.durationSec,
+      thumbnailUrl: track.thumbnail,
+      format: file.ext.toUpperCase(),
+    });
     trackLog.i(`download: saved ${(file.bytes.byteLength / 1048576).toFixed(1)} MB .${file.ext}`, id);
   } catch (error) {
     trackLog.e(`download failed: ${String(error)}`, id);

@@ -1,4 +1,4 @@
-import { Monitor } from 'lucide-react';
+import { Keyboard, Monitor } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { desktop, useDesktopSettings, useSetDesktopSettings } from '@/desktop';
 import { Toggle } from './IntegrationSettings';
@@ -25,6 +25,13 @@ export default function DesktopSettingsPage() {
             icon={<Monitor size={18} />}
             checked={settings.data?.closeToTray ?? true}
             onChange={(on) => set.mutate({ closeToTray: on })}
+          />
+          <Toggle
+            label="Global Media Keys"
+            detail="Use hardware Play/Pause, Next, Previous, and Stop keys even when BitChord is in the background."
+            icon={<Keyboard size={18} />}
+            checked={settings.data?.globalMediaKeys ?? true}
+            onChange={(on) => set.mutate({ globalMediaKeys: on })}
           />
         </section>
       </div>

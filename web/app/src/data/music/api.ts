@@ -54,16 +54,28 @@ async function orEnd<T>(nextPage: () => Promise<Paged<T>>, empty: T): Promise<Pa
   }
 }
 
-function homePage(feed: YTMusic.HomeFeed): Paged<Shelf[]> {
+export interface HomePaged extends Paged<Shelf[]> {
+  filters?: string[];
+}
+
+function homePage(feed: YTMusic.HomeFeed, filters?: string[]): HomePaged {
+  const resolvedFilters = filters ?? (Array.isArray(feed.filters) ? [...feed.filters] : []);
+  const emptyHome: HomePaged = { data: [], filters: resolvedFilters, next: null };
   return {
     data: mapHome(feed),
-    next: feed.has_continuation ? () => orEnd(async () => homePage(await feed.getContinuation()), []) : null,
+    filters: resolvedFilters,
+    next: feed.has_continuation ? () => orEnd(async () => homePage(await feed.getContinuation(), resolvedFilters), emptyHome.data) as Promise<HomePaged> : null,
   };
 }
 
-export async function fetchHome(): Promise<Paged<Shelf[]>> {
+export async function fetchHome(filter?: string | null): Promise<HomePaged> {
   const yt = await getMusicClient();
-  return homePage(await yt.music.getHomeFeed());
+  let feed = await yt.music.getHomeFeed();
+  const filters = Array.isArray(feed.filters) ? [...feed.filters] : [];
+  if (filter && filters.includes(filter)) {
+    feed = await feed.applyFilter(filter);
+  }
+  return homePage(feed, filters);
 }
 
 /** The New page: YouTube Music's Explore, minus its podcast and mood carousels (mappers drop those). */

@@ -42,12 +42,38 @@ interface UiState {
   /** Monotonic token bumped by keyboard volume/mute shortcuts to briefly slide out the VolumeControl. */
   volumeRevealToken: number;
   revealVolume: () => void;
+  /** Desktop collapsible navigation rail (72px) for laptop/split-screen breathing room. */
+  sidebarCollapsed: boolean;
+  toggleSidebarCollapsed: () => void;
+  /** True when the Electron window is shrunk to Mini Player mode. */
+  miniMode: boolean;
+  setMiniMode: (on: boolean) => void;
+  /** Keyboard shortcuts cheatsheet modal. */
+  shortcutsOpen: boolean;
+  setShortcutsOpen: (on: boolean) => void;
 }
 
 const BANNER_KEY = 'bitchord:install-banner-dismissed';
 const THEME_KEY = 'bitchord:theme';
 const FS_PANEL_KEY = 'bitchord:fs-panel';
 const FS_THEME_KEY = 'bitchord:fs-theme';
+const SIDEBAR_COLLAPSED_KEY = 'bitchord:sidebar-collapsed';
+
+function readInitialSidebarCollapsed(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function applySidebarCollapsed(collapsed: boolean): void {
+  if (collapsed) document.documentElement.dataset.sidebarCollapsed = 'true';
+  else delete document.documentElement.dataset.sidebarCollapsed;
+}
+
+const initialSidebarCollapsed = readInitialSidebarCollapsed();
+applySidebarCollapsed(initialSidebarCollapsed);
 
 function readInitialFsPanel(): FullScreenPanel {
   const saved = localStorage.getItem(FS_PANEL_KEY);
@@ -134,6 +160,22 @@ export const useUi = create<UiState>()((set) => ({
   setAudioPipelineOpen: (audioPipelineOpen) => set({ audioPipelineOpen }),
   volumeRevealToken: 0,
   revealVolume: () => set((s) => ({ volumeRevealToken: s.volumeRevealToken + 1 })),
+  sidebarCollapsed: initialSidebarCollapsed,
+  toggleSidebarCollapsed: () =>
+    set((s) => {
+      const next = !s.sidebarCollapsed;
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next));
+      } catch {
+        // Ignore private storage failures.
+      }
+      applySidebarCollapsed(next);
+      return { sidebarCollapsed: next };
+    }),
+  miniMode: false,
+  setMiniMode: (miniMode) => set({ miniMode }),
+  shortcutsOpen: false,
+  setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),
 }));
 
 darkMedia.addEventListener('change', () => {

@@ -22,7 +22,13 @@ import { WindowControls } from './WindowControls';
 import { AudioPipelineDialog } from './AudioPipelineDialog';
 import { SongInfoDialog } from './SongInfoDialog';
 import { Toaster } from '@/components/Toaster';
+import { desktop } from '@/desktop';
+import { startScrobbleReporter } from '@/scrobbling/scrobble';
+import { usePlayer } from '@/state/player';
+import { startListeningRecorder } from '@/stats/listeningRecorder';
 import { FullScreenPlayer } from './fullScreenLoader';
+import { MiniPlayerView } from './MiniPlayerView';
+import { ShortcutsDialog } from './ShortcutsDialog';
 import { useRouteMemoryAndScroll } from './navigationMemory';
 
 const mobile = isMobileBrowser();
@@ -56,14 +62,58 @@ export function AppShell() {
   // Desktop app: mirror settings into the user's Music folder config file.
   useEffect(() => startConfigSync(), []);
   // Desktop app: persist & restore last played track + timestamp (local or YouTube account).
+  useEffect(() => {
+    const getSnap = () => {
+      const { status, nowPlaying, queue, index } = usePlayer.getState();
+      const qTrack = queue[index]?.track;
+      const track = nowPlaying
+        ? {
+            videoId: nowPlaying.videoId,
+            title: nowPlaying.title,
+            artist: nowPlaying.artist,
+            album: qTrack?.album?.name ?? null,
+            albumId: qTrack?.album?.id ?? null,
+            artistId: qTrack?.artists[0]?.id ?? null,
+            art: nowPlaying.artworkUrl ?? qTrack?.thumbnail ?? null,
+            durationSec: nowPlaying.durationSec || qTrack?.durationSec || null,
+          }
+        : null;
+      return { playing: status === 'playing', track };
+    };
+    const stopRecorder = startListeningRecorder(getSnap);
+    const stopScrobbler = startScrobbleReporter(getSnap);
+    return () => {
+      stopRecorder();
+      stopScrobbler();
+    };
+  }, []);
+
   useDesktopPlaybackSync();
   const extension = useExtension();
   const bannerDismissed = useUi((s) => s.installBannerDismissed);
   const dismissBanner = useUi((s) => s.dismissInstallBanner);
   const fullScreen = useUi((s) => s.fullScreen);
+  const sidePanel = useUi((s) => s.sidePanel);
+  const closeSidePanel = useUi((s) => s.closeSidePanel);
+  const miniMode = useUi((s) => s.miniMode);
+  const setMiniMode = useUi((s) => s.setMiniMode);
   const [fullScreenMounted, setFullScreenMounted] = useState(fullScreen);
   if (fullScreen && !fullScreenMounted) setFullScreenMounted(true);
   useEffect(() => { if (!fullScreen) setFullScreenMounted(false); }, [fullScreen]);
+
+  useEffect(() => {
+    const win = desktop?.window;
+    if (!win) return;
+    let alive = true;
+    void win.state().then((st) => {
+      if (alive && st) setMiniMode(!!st.mini);
+    });
+    const unsub = win.onStateChange?.((st) => setMiniMode(!!st.mini));
+    return () => {
+      alive = false;
+      unsub?.();
+    };
+  }, [setMiniMode]);
 
 
   const scrollRef = useRef<HTMLElement>(null);
@@ -125,6 +175,15 @@ export function AppShell() {
     );
   }
 
+  if (miniMode) {
+    return (
+      <div className="h-full w-full overflow-hidden">
+        <MiniPlayerView />
+        <Toaster />
+      </div>
+    );
+  }
+
   return (
     <div className="grid h-full grid-rows-[minmax(0,1fr)_auto]">
       {/* Frameless window drag region for the desktop app. */}
@@ -151,7 +210,8 @@ export function AppShell() {
           <main
             ref={scrollRef}
             id="scrollable-page"
-            className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain pl-(--web-navigation-width) will-change-[scroll-position] [contain:strict] [scrollbar-gutter:stable] data-tint:bg-(--page-tint) data-tint:transition-[background-color] data-tint:duration-300 data-tint:ease-in max-sm:pt-(--mobile-top-bar-height) max-sm:pl-0"
+            data-panel-open={sidePanel !== null || undefined}
+            className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain pl-(--web-navigation-width) transition-[padding] duration-(--duration-panel) ease-panel will-change-[scroll-position] [contain:strict] [scrollbar-gutter:stable] data-tint:bg-(--page-tint) data-tint:transition-[background-color,padding] data-tint:duration-300 data-tint:ease-in min-[960px]:data-[panel-open=true]:pr-(--side-panel-width) max-sm:pt-(--mobile-top-bar-height) max-sm:pl-0"
           >
             <div ref={contentRef} className="min-h-full pb-[calc(var(--player-pill-height)+var(--player-bottom-offset)+40px)]">
               <Outlet />
@@ -159,9 +219,16 @@ export function AppShell() {
           </main>
           {/* Fade page tint out into the app background as it approaches and passes under the sidebar. */}
           <div
-            className="pointer-events-none absolute inset-y-0 left-0 z-(--z-default) w-(--web-navigation-width) bg-[linear-gradient(90deg_in_oklab,var(--pageBG)_0%,var(--pageBG)_12%,color-mix(in_oklab,var(--pageBG)_99.0%,transparent)_17.5%,color-mix(in_oklab,var(--pageBG)_96.2%,transparent)_23.0%,color-mix(in_oklab,var(--pageBG)_91.6%,transparent)_28.5%,color-mix(in_oklab,var(--pageBG)_85.4%,transparent)_34.0%,color-mix(in_oklab,var(--pageBG)_77.8%,transparent)_39.5%,color-mix(in_oklab,var(--pageBG)_69.1%,transparent)_45.0%,color-mix(in_oklab,var(--pageBG)_59.8%,transparent)_50.5%,color-mix(in_oklab,var(--pageBG)_50.0%,transparent)_56.0%,color-mix(in_oklab,var(--pageBG)_40.2%,transparent)_61.5%,color-mix(in_oklab,var(--pageBG)_30.9%,transparent)_67.0%,color-mix(in_oklab,var(--pageBG)_22.2%,transparent)_72.5%,color-mix(in_oklab,var(--pageBG)_14.6%,transparent)_78.0%,color-mix(in_oklab,var(--pageBG)_8.4%,transparent)_83.5%,color-mix(in_oklab,var(--pageBG)_3.8%,transparent)_89.0%,color-mix(in_oklab,var(--pageBG)_1.0%,transparent)_94.5%,transparent_100%)] max-sm:hidden"
+            className="pointer-events-none absolute inset-y-0 left-0 z-(--z-default) w-(--web-navigation-width) bg-[linear-gradient(90deg_in_oklab,var(--pageBG)_0%,var(--pageBG)_12%,color-mix(in_oklab,var(--pageBG)_99.0%,transparent)_17.5%,color-mix(in_oklab,var(--pageBG)_96.2%,transparent)_23.0%,color-mix(in_oklab,var(--pageBG)_91.6%,transparent)_28.5%,color-mix(in_oklab,var(--pageBG)_85.4%,transparent)_34.0%,color-mix(in_oklab,var(--pageBG)_77.8%,transparent)_39.5%,color-mix(in_oklab,var(--pageBG)_69.1%,transparent)_45.0%,color-mix(in_oklab,var(--pageBG)_59.8%,transparent)_50.5%,color-mix(in_oklab,var(--pageBG)_50.0%,transparent)_56.0%,color-mix(in_oklab,var(--pageBG)_40.2%,transparent)_61.5%,color-mix(in_oklab,var(--pageBG)_30.9%,transparent)_67.0%,color-mix(in_oklab,var(--pageBG)_22.2%,transparent)_72.5%,color-mix(in_oklab,var(--pageBG)_14.6%,transparent)_78.0%,color-mix(in_oklab,var(--pageBG)_8.4%,transparent)_83.5%,color-mix(in_oklab,var(--pageBG)_3.8%,transparent)_89.0%,color-mix(in_oklab,var(--pageBG)_1.0%,transparent)_94.5%,transparent_100%)] transition-[width] duration-(--duration-panel) ease-panel max-sm:hidden"
             aria-hidden="true"
           />
+          {sidePanel !== null && (
+            <div
+              className="absolute inset-0 z-[calc(var(--z-web-chrome)-1)] hidden bg-black/25 min-[640px]:max-[959.98px]:block"
+              onClick={closeSidePanel}
+              aria-hidden="true"
+            />
+          )}
           <SidePanel />
         </div>
         <PlayerBar />
@@ -170,6 +237,7 @@ export function AppShell() {
 <FullScreenHost />
       <AudioPipelineDialog />
       <SongInfoDialog />
+      <ShortcutsDialog />
       <Toaster />
     </div>
   );

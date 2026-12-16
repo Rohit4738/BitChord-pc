@@ -1,8 +1,10 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { CheckCircle2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { PauseIcon, PlayIcon } from '@/components/icons/Transport';
 import type { ArtistRef, Track } from '@/data/music/types';
+import { useDownloads } from '@/playback/download';
 import { usePlayer } from '@/state/player';
 import { Artwork } from './Artwork';
 import { ExplicitBadge } from './ExplicitBadge';
@@ -104,6 +106,7 @@ function Row({ track, variant, position, fallbackArtwork, fallbackArtists, sourc
     }),
   );
   const playing = usePlayer((s) => current && (s.status === 'playing' || s.status === 'buffering'));
+  const downloaded = useDownloads((s) => s.downloadedIds.has(track.videoId));
   const togglePlay = usePlayer((s) => s.togglePlay);
   const unavailable = track.unavailable;
   const onPlay = () => (unavailable ? undefined : current ? togglePlay() : onPlayRow());
@@ -116,6 +119,11 @@ function Row({ track, variant, position, fallbackArtwork, fallbackArtists, sourc
       data-unavailable={unavailable}
       title={unavailable === 'matching' ? 'Looking for this on YouTube Music…' : unavailable === 'missing' ? 'Not found on YouTube Music' : undefined}
       onDoubleClick={onPlay}
+      onContextMenu={(e) => {
+        if (unavailable) return;
+        e.preventDefault();
+        e.currentTarget.querySelector<HTMLButtonElement>('[aria-label^="More options for"]')?.click();
+      }}
     >
       <div className={`${cell} gap-3`}>
         <div className={`relative grid w-10 shrink-0 place-items-center${variant === 'playlist' ? ' ms-[7px]' : ''}`}>
@@ -187,7 +195,12 @@ function Row({ track, variant, position, fallbackArtwork, fallbackArtists, sourc
       )}
       <div className={`${cell} ${time[variant]} ${dimmed}`}>
         {/* The ⋯ button (TrackMenu) takes the time's place on hover, as Apple's rows do. */}
-        <span className={unavailable ? undefined : 'group-focus-within/row:invisible group-hover/row:invisible group-has-[[data-open]]/row:invisible'}>
+        <span className={`inline-flex items-center gap-1.5 ${unavailable ? '' : 'group-focus-within/row:invisible group-hover/row:invisible group-has-[[data-open]]/row:invisible'}`}>
+          {downloaded && (
+            <span className="inline-flex text-green-500" title="Downloaded offline">
+              <CheckCircle2 size={13} strokeWidth={2.2} />
+            </span>
+          )}
           {unavailable === 'missing' ? 'Not found' : formatDuration(track.durationSec)}
         </span>
         {!unavailable && (

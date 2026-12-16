@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
+import { desktop } from '@/desktop';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 import { nextVolumeFromWheel } from './wheelVolume';
@@ -52,6 +53,16 @@ export function useKeyboardShortcuts() {
       const command = event.metaKey || event.ctrlKey;
       const key = event.key.toLowerCase();
 
+      if (command && (event.key === '\\' || event.code === 'Backslash')) {
+        event.preventDefault();
+        return useUi.getState().toggleSidebarCollapsed();
+      }
+      if (command && event.shiftKey && key === 'm' && desktop?.window?.setMini) {
+        event.preventDefault();
+        const nextMini = !useUi.getState().miniMode;
+        return void desktop.window.setMini(nextMini);
+      }
+
       if (command && key === 'f') {
         event.preventDefault();
         return focusSearch(navigate);
@@ -63,6 +74,11 @@ export function useKeyboardShortcuts() {
         event.preventDefault();
         return player.togglePlay();
       }
+      if (event.key === '?' && !command) {
+        if (typing(event.target)) return;
+        event.preventDefault();
+        return useUi.getState().setShortcutsOpen(!useUi.getState().shortcutsOpen);
+      }
       if (event.key === '/' && !command) {
         event.preventDefault();
         return focusSearch(navigate);
@@ -70,6 +86,10 @@ export function useKeyboardShortcuts() {
       if (event.key === 'Escape') {
         const ui = useUi.getState();
         // A menu or dialog over the player closes first, on its own.
+        if (ui.shortcutsOpen) {
+          ui.setShortcutsOpen(false);
+          return;
+        }
         if (closestMatch(event.target, '[role="menu"], [role="dialog"]:not([data-full-screen])')) return;
         if (ui.fullScreen) ui.setFullScreen(false);
         else if (ui.sidePanel) ui.closeSidePanel();

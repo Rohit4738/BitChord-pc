@@ -21,7 +21,7 @@ const moveButton =
  * put them in order, and prefer syllable timing.
  */
 export function LyricsSettings({ onClose }: { onClose: () => void }) {
-  const { order, disabled, setEnabled, move, reset } = useLyricsSettings();
+  const { order, disabled, setEnabled, move, reset, translationTarget, setTranslationTarget } = useLyricsSettings();
   const [granted, setGranted] = useState<string[] | null>(null);
   const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);
@@ -199,6 +199,27 @@ export function LyricsSettings({ onClose }: { onClose: () => void }) {
               )}
             </>
           )}
+          <div className="mt-4 flex items-center justify-between gap-3 border-t border-divider pt-3">
+            <span className="type-callout text-primary">Translation Language</span>
+            <select
+              value={translationTarget}
+              onChange={(e) => setTranslationTarget(e.target.value)}
+              aria-label="Translation language"
+              className="h-8 rounded-pill border border-search-border bg-page px-3 type-callout text-primary"
+            >
+              <option value="en">English</option>
+              <option value="es">Spanish</option>
+              <option value="fr">French</option>
+              <option value="de">German</option>
+              <option value="pt">Portuguese</option>
+              <option value="ja">Japanese</option>
+              <option value="ko">Korean</option>
+              <option value="zh">Chinese</option>
+              <option value="hi">Hindi</option>
+              <option value="ar">Arabic</option>
+              <option value="ru">Russian</option>
+            </select>
+          </div>
           <div className="mt-4 flex justify-end">
             <button
               className="rounded-pill px-3 py-1.5 type-callout-emphasized text-key transition-colors hover:bg-quinary"

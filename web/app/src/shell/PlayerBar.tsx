@@ -1,4 +1,5 @@
 ﻿import { useEffect, useRef, useState } from 'react';
+import { PictureInPicture2 } from 'lucide-react';
 import {
   BackwardIcon,
   ForwardIcon,
@@ -15,6 +16,7 @@ import { PillLoader } from '@/components/PillLoader';
 import { TrackMenu } from '@/components/music/TrackMenu';
 import { highestArtwork } from '@/lib/artwork';
 import { meshPalette } from '@/lib/meshPalette';
+import { desktop } from '@/desktop';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 import { preloadFullScreenPlayer } from './fullScreenLoader';
@@ -137,11 +139,11 @@ export function PlayerBar() {
   return (
     // The side panel overlays the page; shift the pill left via transform on wide screens.
     <div
-      className="pointer-events-none absolute right-0 bottom-(--player-bottom-offset) left-(--web-navigation-width) z-[calc(var(--z-web-chrome)-1)] flex justify-center px-5 duration-(--duration-panel) ease-panel min-[1280px]:transition-transform min-[1280px]:will-change-transform min-[1280px]:data-[panel-open=true]:-translate-x-[calc(var(--side-panel-width)/2)] max-[1279px]:transition-[padding-inline-end] max-[1279px]:data-[panel-open=true]:pe-[calc(var(--side-panel-width)+20px)] max-sm:hidden"
+      className="pointer-events-none absolute right-0 bottom-(--player-bottom-offset) left-(--web-navigation-width) z-[calc(var(--z-web-chrome)-1)] flex justify-center px-4 transition-[left,right] duration-(--duration-panel) ease-panel min-[960px]:data-[panel-open=true]:right-(--side-panel-width) max-sm:hidden @container/bar"
       data-panel-open={sidePanel !== null}
     >
       {/* Untransformed wrapper so FullScreenPlayer always measures the resting pill bounds. */}
-      <div data-player-pill className="relative h-(--player-pill-height) w-[min(668px,100%)] rounded-pill">
+      <div data-player-pill className="@container/pill relative h-(--player-pill-height) w-[min(688px,100%)] rounded-pill">
         <div
           data-pill-catching={catching || undefined}
           onAnimationEnd={() => setCatching(false)}
@@ -172,22 +174,22 @@ export function PlayerBar() {
           }}
         >
           <div
-            className="grid size-full grid-cols-[184px_minmax(180px,427px)_minmax(57px,auto)] items-center"
+            className="grid size-full grid-cols-[minmax(148px,184px)_minmax(140px,1fr)_auto] items-center @max-[500px]/pill:grid-cols-[auto_minmax(100px,1fr)_auto]"
             style={{
               opacity: contentHidden ? 0 : 1,
               transition: contentHidden ? 'opacity 0.08s ease-out' : 'opacity 0.2s ease-out',
             }}
           >
-        <div data-pill-transport className="mr-2 flex items-center justify-between">
+        <div data-pill-transport className="mr-2 flex items-center justify-between @max-[500px]/pill:mr-1 @max-[500px]/pill:gap-0.5">
           <button
-            className={toggle}
+            className={`${toggle} @max-[500px]/pill:hidden`}
             aria-label="Shuffle"
             aria-pressed={shuffle}
             onClick={() => (setShufflePulse((n) => n + 1), toggleShuffle())}
           >
             <ShuffleIcon size={28} pulse={shufflePulse} />
           </button>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 @max-[500px]/pill:gap-0.5">
             <button
               className={transport}
               disabled={!hasTrack}
@@ -209,7 +211,7 @@ export function PlayerBar() {
             </button>
           </div>
           <button
-            className={toggle}
+            className={`${toggle} @max-[500px]/pill:hidden`}
             aria-label={repeat === 'one' ? 'Repeat one' : repeat === 'all' ? 'Repeat all' : 'Repeat'}
             aria-pressed={repeat !== 'off'}
             onClick={() => (setRepeatPulse((n) => n + 1), cycleRepeat())}
@@ -218,12 +220,12 @@ export function PlayerBar() {
           </button>
         </div>
 
-        <div className="h-full min-w-0 px-4">
+        <div className="h-full min-w-0 px-4 @max-[500px]/pill:px-2">
           <Lcd />
         </div>
 
         <div
-          className="group/actions relative flex items-center justify-end gap-[9px]"
+          className="group/actions relative flex items-center justify-end gap-[9px] @max-[500px]/pill:gap-1"
           data-volume-open={volumeOpen || undefined}
           // A moment's grace: the level sits a few pixels from the speaker, and the
           // pointer crossing that gap (or overshooting the bar) shouldn't close it.
@@ -258,6 +260,16 @@ export function PlayerBar() {
           >
             <UpNextIcon size={18} />
           </button>
+          {desktop?.window?.setMini && (
+            <button
+              className={`${fading} @max-[540px]/pill:hidden`}
+              aria-label="Mini Player"
+              title="Mini Player (compact floating window)"
+              onClick={() => void desktop?.window?.setMini?.(true)}
+            >
+              <PictureInPicture2 size={16} strokeWidth={1.85} />
+            </button>
+          )}
           <VolumeControl
             open={volumeOpen}
             onOpen={() => {

@@ -254,12 +254,16 @@ export function useDesktopPlaybackSync(): void {
     });
 
     const unsubAction = playbackApi.onThumbarAction((action) => {
-      const { toggleShuffle, previous, togglePlay, next, cycleRepeat } = usePlayer.getState();
+      const { toggleShuffle, previous, togglePlay, next, cycleRepeat, seek, status } = usePlayer.getState();
       if (action === 'toggleShuffle') toggleShuffle();
       else if (action === 'previous') previous();
       else if (action === 'togglePlay') togglePlay();
       else if (action === 'next') next();
       else if (action === 'cycleRepeat') cycleRepeat();
+      else if (action === 'stop') {
+        if (status === 'playing' || status === 'buffering') togglePlay();
+        seek(0);
+      }
     });
 
     return () => {

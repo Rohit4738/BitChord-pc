@@ -60,6 +60,13 @@ function PlayPlatter({ item }: { item: MusicItem }) {
   );
 }
 
+function openCardMenu(e: React.MouseEvent<HTMLElement>) {
+  const menuBtn = e.currentTarget.querySelector<HTMLButtonElement>('[aria-label^="More options for"]');
+  if (!menuBtn) return;
+  e.preventDefault();
+  menuBtn.click();
+}
+
 /** The artwork with its hover scrim, linking to the item or playing it. */
 function LockupArtwork({ item, width, aspect }: { item: MusicItem; width: number; aspect: number }) {
   const href = hrefFor(item);
@@ -73,7 +80,7 @@ function LockupArtwork({ item, width, aspect }: { item: MusicItem; width: number
   );
   const playing = usePlayer((s) => current && (s.status === 'playing' || s.status === 'buffering'));
   return (
-    <div className="group/art relative rounded-artwork-md">
+    <div className="group/art relative rounded-artwork-md" onContextMenu={isPlayable(item) ? openCardMenu : undefined}>
       <Artwork src={item.thumbnail} displayWidth={width} aspect={aspect} radius="var(--radius-artwork-medium)" />
       {current && (
         <PlayingIndicator
@@ -171,7 +178,10 @@ export function TrackLockup({ item, onPlay }: { item: MusicItem; onPlay?: () => 
   const onArtClick = () => (current ? togglePlay() : play());
   return (
     // 52px art column (40 + 12 gap), content, menu; 55px tall.
-    <div className="group/track grid h-[55px] grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-3 py-[7.5px] pr-3.5 pl-0 [contain:layout_style]">
+    <div
+      className="group/track grid h-[55px] grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-3 py-[7.5px] pr-3.5 pl-0 [contain:layout_style]"
+      onContextMenu={playable ? openCardMenu : undefined}
+    >
       <button
         className="group/art relative w-10 rounded-artwork-sm"
         aria-label={playing ? `Pause ${item.title}` : `Play ${item.title}`}

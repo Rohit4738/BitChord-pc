@@ -49,7 +49,7 @@ import { ensureAddonsLoaded, useAddons } from '@/addons/store';
 import { useUpgrades } from '@/addons/upgrade';
 import { config } from '@/config';
 import { useParty } from '@/party/listenTogether';
-import { downloadTrack, useDownloads } from '@/playback/download';
+import { downloadTrack, removeDownloadedTrack, useDownloads } from '@/playback/download';
 import type { QueueSource } from '@/playback/queue/timeline';
 import {
   cancelSleepTimer,
@@ -398,6 +398,7 @@ function TrackMenuItems({
   const sleepEndsAt = useSleepTimer((s) => s.endsAt);
   const sleepAfterTrack = useSleepTimer((s) => s.afterTrack);
   const downloading = useDownloads((s) => s.active[track.videoId]);
+  const downloaded = useDownloads((s) => s.downloadedIds.has(track.videoId));
   const navigate = useNavigate();
   const removeFromPlaylist = useRemoveFromPlaylist();
   const removeFromHistory = useRemoveFromHistory();
@@ -490,14 +491,26 @@ function TrackMenuItems({
       <MenuItem icon={<PlayLastIcon size={17} />} onSelect={() => (onClose(), addToQueue([track]), toast('Added to queue'))}>
         Add to queue
       </MenuItem>
-      <MenuItem
-        icon={<DownloadIcon size={17} />}
-        disabled={downloading !== undefined}
-        description={downloading !== undefined ? `Downloading… ${Math.round(downloading * 100)}%` : null}
-        onSelect={() => (onClose(), void downloadTrack(track))}
-      >
-        Download
-      </MenuItem>
+      {!track.videoId.startsWith('local:') && (
+        downloaded ? (
+          <MenuItem
+            icon={<DownloadIcon size={17} />}
+            destructive
+            onSelect={() => (onClose(), void removeDownloadedTrack(track.videoId))}
+          >
+            Remove offline file
+          </MenuItem>
+        ) : (
+          <MenuItem
+            icon={<DownloadIcon size={17} />}
+            disabled={downloading !== undefined}
+            description={downloading !== undefined ? `Downloading… ${Math.round(downloading * 100)}%` : null}
+            onSelect={() => (onClose(), void downloadTrack(track))}
+          >
+            Download
+          </MenuItem>
+        )
+      )}
       {historyToken && (
         <MenuItem
           icon={<HistoryIcon size={17} />}

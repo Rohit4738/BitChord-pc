@@ -32,9 +32,26 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
     root: () => ipcRenderer.invoke('bitchord-app:get-root'),
   },
   downloads: {
-    save: (name: string, extension: string, bytes: Uint8Array) =>
-      ipcRenderer.invoke('bitchord-downloads:save', name, extension, bytes),
+    save: (name: string, extension: string, bytes: Uint8Array, meta?: unknown) =>
+      ipcRenderer.invoke('bitchord-downloads:save', name, extension, bytes, meta),
+    list: () => ipcRenderer.invoke('bitchord-downloads:list'),
+    delete: (target: string) => ipcRenderer.invoke('bitchord-downloads:delete', target),
     reveal: (path: string | null) => ipcRenderer.invoke('bitchord-downloads:reveal', path),
+  },
+  localMusic: {
+    folders: () => ipcRenderer.invoke('bitchord-local:folders'),
+    pickFolder: () => ipcRenderer.invoke('bitchord-local:pick-folder'),
+    removeFolder: (folder: string) => ipcRenderer.invoke('bitchord-local:remove-folder', folder),
+    tracks: () => ipcRenderer.invoke('bitchord-local:tracks'),
+    scan: () => ipcRenderer.invoke('bitchord-local:scan'),
+  },
+  network: {
+    getProxy: () => ipcRenderer.invoke('bitchord-network:get-proxy'),
+    setProxy: (settings: unknown) => ipcRenderer.invoke('bitchord-network:set-proxy', settings),
+  },
+  storage: {
+    stats: () => ipcRenderer.invoke('bitchord-storage:stats'),
+    clearCache: () => ipcRenderer.invoke('bitchord-storage:clear-cache'),
   },
   config: {
     get: () => ipcRenderer.invoke('bitchord-config:get'),
@@ -66,8 +83,9 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
   window: {
     state: () => ipcRenderer.invoke('bitchord-window:state'),
     setFullScreen: (on: boolean) => ipcRenderer.invoke('bitchord-window:set-fullscreen', on),
-    onStateChange: (callback: (state: { maximized: boolean; fullscreen: boolean }) => void) => {
-      const handler = (_event: unknown, value: { maximized: boolean; fullscreen: boolean }) => callback(value);
+    setMini: (on: boolean, alwaysOnTop?: boolean) => ipcRenderer.invoke('bitchord-window:set-mini', on, alwaysOnTop),
+    onStateChange: (callback: (state: { maximized: boolean; fullscreen: boolean; mini: boolean }) => void) => {
+      const handler = (_event: unknown, value: { maximized: boolean; fullscreen: boolean; mini: boolean }) => callback(value);
       ipcRenderer.on('bitchord-desktop:window-state', handler);
       return () => ipcRenderer.removeListener('bitchord-desktop:window-state', handler);
     },

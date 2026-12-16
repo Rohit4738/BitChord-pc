@@ -11,9 +11,10 @@ import { configSet } from './configStore';
 
 export interface DesktopSettings {
   closeToTray: boolean;
+  globalMediaKeys: boolean;
 }
 
-const DEFAULTS: DesktopSettings = { closeToTray: true };
+const DEFAULTS: DesktopSettings = { closeToTray: true, globalMediaKeys: true };
 
 let store: FileStorage | null = null;
 function settingsStore(): FileStorage {
@@ -60,11 +61,19 @@ function showWindow(window: BrowserWindow | null, create: () => void): void {
 }
 
 function buildTray(getWindow: () => BrowserWindow | null, create: () => void): Tray {
+  const sendMedia = (action: 'togglePlay' | 'next' | 'previous') => {
+    const win = getWindow();
+    if (win && !win.isDestroyed()) win.webContents.send('bitchord-playback:thumbar-action', action);
+  };
   const icon = new Tray(trayImage());
   icon.setToolTip('BitChord');
   icon.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'Show BitChord', click: () => showWindow(getWindow(), create) },
+      { type: 'separator' },
+      { label: 'Play / Pause', click: () => sendMedia('togglePlay') },
+      { label: 'Previous Track', click: () => sendMedia('previous') },
+      { label: 'Next Track', click: () => sendMedia('next') },
       { type: 'separator' },
       { label: 'Quit BitChord', click: () => app.quit() },
     ]),
@@ -93,7 +102,11 @@ export async function setUpTray(
   current = await desktopSettings();
   syncTray(getWindow, create);
   return async (change) => {
-    current = { ...current, ...(typeof change.closeToTray === 'boolean' && { closeToTray: change.closeToTray }) };
+    current = {
+      ...current,
+      ...(typeof change.closeToTray === 'boolean' && { closeToTray: change.closeToTray }),
+      ...(typeof change.globalMediaKeys === 'boolean' && { globalMediaKeys: change.globalMediaKeys }),
+    };
     await settingsStore().set({ settings: current });
     configSet({ desktop: current });
     syncTray(getWindow, create);

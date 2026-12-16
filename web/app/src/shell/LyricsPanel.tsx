@@ -1,7 +1,8 @@
 // Registers <am-lyrics>.
 import '@uimaxbai/am-lyrics/am-lyrics.js';
-import { Check, ChevronDown, Languages, Minus, Settings2, Speech } from 'lucide-react';
+import { Check, ChevronDown, Languages, Minus, Plus, Settings2, Share2, Speech } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Dialog, DialogButton } from '@/components/Dialog';
 import { PillLoader } from '@/components/PillLoader';
 import { useCanvas } from '@/data/spotify/canvas';
 import { desktop } from '@/desktop';
@@ -9,8 +10,10 @@ import { getBridge } from '@/extension/bridge';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
 import { LyricClock } from '@/lyrics/clock';
 import { onUngrantedChange, ungrantedOrigins } from '@/lyrics/http';
+import { downloadLyricsCardPng } from '@/lyrics/lyricsCard';
 import type { LyricsResult, SourceState } from '@/lyrics/repository';
-import { enabledSources } from '@/lyrics/settings';
+import { enabledSources, useLyricsSettings } from '@/lyrics/settings';
+import { translateLyricsLines } from '@/lyrics/translate';
 import { sourceById, type LyricsSourceId } from '@/lyrics/sources';
 import { useLyrics, useLyricsUi } from '@/lyrics/useLyrics';
 import { useIsDarkTheme } from '@/lib/usePageTint';
@@ -18,6 +21,7 @@ import { isWordSynced } from '@/lyrics/model';
 import { parseTtml } from '@/lyrics/parse';
 import { setKaraokeSingable, useKaraoke } from '@/playback/karaoke/store';
 import { getAudio, getPlayhead, usePlayer } from '@/state/player';
+import { toast } from '@/state/toast';
 import { KaraokeControl, KaraokeNote } from './KaraokeControl';
 import { LyricsSettings } from './LyricsSettings';
 
@@ -31,6 +35,7 @@ type AmLyricsElement = HTMLElement & {
   fontFamily?: string;
   showRomanization: boolean;
   showTranslation: boolean;
+  lyrics?: Array<{ text?: Array<{ text: string }>; translation?: string }>;
   toggleRomanization: () => Promise<void>;
   toggleTranslation: () => Promise<void>;
   updateComplete?: Promise<unknown>;
@@ -196,10 +201,19 @@ function LyricsView({
   const status = usePlayer((s) => s.status);
   const mixing = usePlayer((s) => s.mixing);
   const liveVideoId = usePlayer((s) => s.nowPlaying?.videoId);
+  const nowPlaying = usePlayer((s) => s.nowPlaying);
   const videoId = trackId ?? liveVideoId;
+  const offsetMs = useLyricsSettings((s) => (videoId ? s.offsets[videoId] ?? 0 : 0));
+  const setOffset = useLyricsSettings((s) => s.setOffset);
+  const translationTarget = useLyricsSettings((s) => s.translationTarget);
+  const offsetRef = useRef(offsetMs);
+  offsetRef.current = offsetMs;
+  const appliedTranslation = useRef<{ ttml: string; lang: string } | null>(null);
   const [elReady, setElReady] = useState(false);
   const [romanization, setRomanization] = useState(false);
   const [translation, setTranslation] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [selectedLines, setSelectedLines] = useState<number[]>([]);
   const isDarkTheme = useIsDarkTheme();
   // Keep light dark-text styling on the light frosted glass panel (`!isDarkTheme`) unless Canvas/fullscreen provides dark backing.
   const isLightPanel = !full && !hasCanvas && !darkSurface && !isDarkTheme;
@@ -322,6 +336,43 @@ function LyricsView({
 
   useEffect(() => {
     const el = element.current;
+    if (!elReady || !el) return;
+    if (!translation) {
+      if (el.showTranslation) el.showTranslation = false;
+      return;
+    }
+    const prev = appliedTranslation.current;
+    // Let am-lyrics handle default English translation natively on a clean track
+    // so TTML-embedded English translations are preserved without an extra fetch.
+    if (translationTarget === 'en' && (!prev || prev.ttml !== ttml || prev.lang === 'en')) {
+      appliedTranslation.current = { ttml, lang: 'en' };
+      return;
+    }
+    if (prev && prev.ttml === ttml && prev.lang === translationTarget) {
+      el.showTranslation = true;
+      return;
+    }
+    const currentLines = el.lyrics;
+    if (!currentLines?.length) return;
+    const ac = new AbortController();
+    el.showTranslation = true;
+    const texts = currentLines.map((line) => (line.text ?? []).map((seg) => seg.text).join(''));
+    void translateLyricsLines(texts, translationTarget, ac.signal).then((translated) => {
+      if (ac.signal.aborted || element.current !== el || appliedTtml.current !== ttml) return;
+      el.lyrics = currentLines.map((line, i) => ({
+        ...line,
+        translation: translated[i] || line.translation,
+      }));
+      el.showTranslation = true;
+      appliedTranslation.current = { ttml, lang: translationTarget };
+    });
+    return () => {
+      ac.abort();
+    };
+  }, [elReady, ttml, translation, translationTarget]);
+
+  useEffect(() => {
+    const el = element.current;
     if (!el) return;
     el.toggleAttribute('data-light', isLightPanel);
     el.highlightColor = isLightPanel ? '#222225' : '#ffffff';
@@ -350,14 +401,14 @@ function LyricsView({
         const sec = getPlayhead()?.sec ?? last;
         if (sec < last - 0.15 || sec > last + 1) discontinuity++;
         last = sec;
-        el.currentTime = clock.frame(now, Math.trunc(sec * 1000), now, discontinuity);
+        el.currentTime = clock.frame(now, Math.max(0, Math.trunc(sec * 1000 + offsetRef.current)), now, discontinuity);
         frame = requestAnimationFrame(tick);
       };
       frame = requestAnimationFrame(tick);
       return () => cancelAnimationFrame(frame);
     }
-    // What is heard, in ms: Karaoke's cut holds the sound back a fixed amount (getPlayhead does the same).
-    const heardMs = () => Math.max(0, audio.currentTime - useKaraoke.getState().latencySec) * 1000;
+    // What is heard, in ms: Karaoke's cut holds the sound back a fixed amount, plus per-track timing offset.
+    const heardMs = () => Math.max(0, (audio.currentTime - useKaraoke.getState().latencySec) * 1000 + offsetRef.current);
     const clock = new LyricClock(heardMs());
     let discontinuity = 0;
     let frame = 0;
@@ -408,8 +459,19 @@ function LyricsView({
   const toggleTranslation = () => {
     const el = element.current;
     if (!el) return;
-    void el.toggleTranslation();
-    setTranslation(el.showTranslation);
+    if (translation) {
+      el.showTranslation = false;
+      setTranslation(false);
+      return;
+    }
+    const prev = appliedTranslation.current;
+    if (translationTarget === 'en' && (!prev || prev.ttml !== ttml || prev.lang === 'en')) {
+      if (!el.showTranslation) void el.toggleTranslation();
+      appliedTranslation.current = { ttml, lang: 'en' };
+    } else {
+      el.showTranslation = true;
+    }
+    setTranslation(true);
   };
 
   // am-lyrics renders and scrolls itself; it only needs the space. Full screen fades it out at the top and bottom.
@@ -450,8 +512,152 @@ function LyricsView({
         >
           <Languages size={17} />
         </button>
+        {videoId && (
+          <div className="flex items-center gap-0.5 border-l border-white/12 pl-1">
+            <button
+              type="button"
+              onClick={() => setOffset(videoId, offsetMs - 250)}
+              className="grid size-7 place-items-center rounded-full text-secondary hover:bg-quinary hover:text-primary"
+              title="Lyrics earlier (-0.25s)"
+              aria-label="Shift lyrics earlier"
+            >
+              <Minus size={13} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setOffset(videoId, 0)}
+              className={`min-w-10 rounded-full px-1.5 py-0.5 text-[11px] font-medium tabular-nums ${
+                offsetMs !== 0 ? 'bg-quinary text-primary' : 'text-tertiary hover:text-secondary'
+              }`}
+              title="Reset lyric sync offset"
+            >
+              {offsetMs === 0 ? 'Sync' : `${offsetMs > 0 ? '+' : ''}${(offsetMs / 1000).toFixed(2)}s`}
+            </button>
+            <button
+              type="button"
+              onClick={() => setOffset(videoId, offsetMs + 250)}
+              className="grid size-7 place-items-center rounded-full text-secondary hover:bg-quinary hover:text-primary"
+              title="Lyrics later (+0.25s)"
+              aria-label="Shift lyrics later"
+            >
+              <Plus size={13} />
+            </button>
+          </div>
+        )}
+        <button
+          type="button"
+          className="grid size-9 place-items-center rounded-pill text-secondary transition-[background-color,color,scale] hover:bg-quinary hover:text-primary active:scale-95"
+          title="Share Lyrics Card PNG"
+          aria-label="Share Lyrics Card"
+          onClick={() => {
+            setSelectedLines([]);
+            setShareOpen(true);
+          }}
+        >
+          <Share2 size={16} />
+        </button>
       </div>
+      {shareOpen && nowPlaying && (
+        <LyricsShareModal
+          ttml={ttml}
+          title={nowPlaying.title}
+          artist={nowPlaying.artist}
+          artworkUrl={nowPlaying.artworkUrl}
+          selected={selectedLines}
+          onToggle={(idx) =>
+            setSelectedLines((prev) =>
+              prev.includes(idx)
+                ? prev.filter((i) => i !== idx)
+                : prev.length >= 5
+                  ? [...prev.slice(1), idx]
+                  : [...prev, idx],
+            )
+          }
+          onClose={() => setShareOpen(false)}
+        />
+      )}
     </div>
+  );
+}
+
+function LyricsShareModal({
+  ttml,
+  title,
+  artist,
+  artworkUrl,
+  selected,
+  onToggle,
+  onClose,
+}: {
+  ttml: string;
+  title: string;
+  artist: string;
+  artworkUrl: string | null;
+  selected: number[];
+  onToggle: (idx: number) => void;
+  onClose: () => void;
+}) {
+  const lines = useMemo(
+    () =>
+      parseTtml(ttml)
+        .map((l) => l.text.trim())
+        .filter((txt) => txt.length > 0),
+    [ttml],
+  );
+  const [busy, setBusy] = useState(false);
+
+  const exportCard = async () => {
+    const picked = [...selected].sort((a, b) => a - b).map((i) => lines[i]).filter((x): x is string => !!x);
+    if (!picked.length) return;
+    setBusy(true);
+    try {
+      await downloadLyricsCardPng({ title, artist, artworkUrl, lines: picked });
+      toast('Saved Lyrics Share Card PNG');
+      onClose();
+    } catch {
+      toast('Could not generate lyrics card');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog
+      title="Share Lyrics Card"
+      description="Pick 1 to 5 lines to render a frosted 9:16 quote card PNG."
+      onClose={onClose}
+      actions={
+        <>
+          <DialogButton onClick={onClose}>Cancel</DialogButton>
+          <DialogButton
+            tone="primary"
+            disabled={selected.length === 0 || busy}
+            onClick={() => void exportCard()}
+          >
+            {busy ? 'Rendering…' : `Save PNG (${selected.length}/5)`}
+          </DialogButton>
+        </>
+      }
+    >
+      <div className="flex max-h-[50vh] flex-col gap-1.5 overflow-y-auto pr-1">
+        {lines.map((line, i) => {
+          const active = selected.includes(i);
+          return (
+            <button
+              key={i}
+              type="button"
+              onClick={() => onToggle(i)}
+              className={`rounded-[8px] px-3 py-2 text-left type-subhead transition-colors ${
+                active ? 'bg-key text-white' : 'bg-quinary text-primary hover:bg-quaternary'
+              }`}
+            >
+              {line}
+            </button>
+          );
+        })}
+        {lines.length === 0 && <p className="py-4 text-center type-caption-1 text-secondary">No lines parsed from this lyrics source.</p>}
+      </div>
+    </Dialog>
   );
 }
 

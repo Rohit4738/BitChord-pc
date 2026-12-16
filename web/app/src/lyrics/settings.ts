@@ -11,20 +11,28 @@ interface LyricsSettings {
   disabled: LyricsSourceId[];
   /** Keep looking past a line-timed answer for a word-timed one (LyricsRepository.prioritizeSyllableSync). */
   preferSyllables: boolean;
+  /** Per-track timing offset in ms (-5000..+5000) to nudge out-of-sync lyrics. */
+  offsets: Record<string, number>;
+  /** Preferred translation language code (matches Android LyricsTranslation target). */
+  translationTarget: string;
   setEnabled: (id: LyricsSourceId, on: boolean) => void;
   move: (id: LyricsSourceId, by: -1 | 1) => void;
   setPreferSyllables: (on: boolean) => void;
+  setOffset: (videoId: string, ms: number) => void;
+  setTranslationTarget: (lang: string) => void;
   reset: () => void;
 }
 
 const KEY = 'bitchord:lyrics';
-type Saved = Pick<LyricsSettings, 'order' | 'disabled' | 'preferSyllables'>;
+type Saved = Pick<LyricsSettings, 'order' | 'disabled' | 'preferSyllables' | 'offsets' | 'translationTarget'>;
 const OFFERED = new Set<string>(LYRICS_SOURCES.map((s) => s.id));
 
 const DEFAULTS: Saved = {
   order: LYRICS_SOURCES.map((s) => s.id),
   disabled: [],
   preferSyllables: false,
+  offsets: {},
+  translationTarget: 'en',
 };
 
 function load(): Saved {
@@ -35,6 +43,8 @@ function load(): Saved {
       ...saved,
       order: orderedSources(saved.order ?? DEFAULTS.order),
       disabled: (saved.disabled ?? DEFAULTS.disabled).filter((id): id is LyricsSourceId => OFFERED.has(id)),
+      offsets: saved.offsets && typeof saved.offsets === 'object' ? saved.offsets : {},
+      translationTarget: typeof saved.translationTarget === 'string' && saved.translationTarget ? saved.translationTarget : 'en',
     };
   } catch {
     return DEFAULTS;
@@ -44,8 +54,8 @@ function load(): Saved {
 export const useLyricsSettings = create<LyricsSettings>()((set, get) => {
   const save = (change: Partial<Saved>) => {
     set(change);
-    const { order, disabled, preferSyllables } = get();
-    localStorage.setItem(KEY, JSON.stringify({ order, disabled, preferSyllables }));
+    const { order, disabled, preferSyllables, offsets, translationTarget } = get();
+    localStorage.setItem(KEY, JSON.stringify({ order, disabled, preferSyllables, offsets, translationTarget }));
   };
   return {
     ...load(),
@@ -59,6 +69,15 @@ export const useLyricsSettings = create<LyricsSettings>()((set, get) => {
       save({ order });
     },
     setPreferSyllables: (preferSyllables) => save({ preferSyllables }),
+    setOffset: (videoId, ms) => {
+      if (!videoId) return;
+      const clamped = Math.max(-5000, Math.min(5000, Math.round(ms / 50) * 50));
+      const offsets = { ...get().offsets };
+      if (clamped === 0) delete offsets[videoId];
+      else offsets[videoId] = clamped;
+      save({ offsets });
+    },
+    setTranslationTarget: (translationTarget) => save({ translationTarget }),
     reset: () => save(DEFAULTS),
   };
 });

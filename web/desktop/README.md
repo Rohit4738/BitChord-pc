@@ -13,6 +13,10 @@ The web player (`web/app`) as an app for Windows, macOS and Linux, built with El
 | `src/windows.ts` | The built-in browser. Google, Spotify and Discord sign-ins open in app windows that share the app's session, so the cookies they set are the ones the bridge uses. A window closes once its sign-in finishes. Other links open in the system browser. |
 
 | `src/addons.ts` | Addons (desktop only). The page's `addon.*` bridge calls: addon requests made here (no CORS, no cookies), the addon list kept encrypted with the OS keychain (`safeStorage`, since an addon URL can hold a private token), and addon auth. Addon audio is fetched through `bitchord-media://host/path`, which this file serves by fetching `https://host/path` without an `Origin`: Tidal's CDN answers 403 to any request carrying one. |
+| `src/windowState.ts` | Display-work-area bounds clamping (`resolveInitialBounds`, `resolveMiniBounds`), `640×480` snapped-window support on `1280×720`/`1366×768` laptops, maximized state restoration, and always-on-top Mini Player (`420×156`, min `340×128`). |
+| `src/mediaKeys.ts` | Global OS media-key bindings (`MediaPlayPause`, `MediaNextTrack`, `MediaPreviousTrack`, `MediaStop`) controllable from Settings → Desktop & Tray. |
+| `src/localMusic.ts` & `src/downloads.ts` | `bitchord-local://` HTTP `206` Range streamer, pure-JS ID3/FLAC/Vorbis/MP4 audio tag & cover parser (`src/audioTags.ts`), recursive local folder scanner, and indexed offline downloads (`Music/BitChord/downloads/index.json`). |
+| `src/proxyConfig.ts` & `src/storageStats.ts` | Electron `session.setProxy` (`system`, `direct`, `fixed_servers`, `pac_script`) and cache/downloads disk usage & cleanup IPC handlers. |
 
 ### Addons
 
@@ -35,15 +39,15 @@ corepack pnpm --dir web/app dev        # the site on http://localhost:5173
 corepack pnpm --dir web/desktop dev    # the app, pointed at that server, with DevTools
 ```
 
-To run the built site instead, without Vite: set `VITE_PARTY_SERVER_URL`, then run `corepack pnpm --dir web/desktop build:app`, then `corepack pnpm --dir web/desktop exec electron .`.
+To run the built site instead, without Vite: run `corepack pnpm --dir web/desktop build:app`, then `corepack pnpm --dir web/desktop exec electron .` (optionally set `VITE_PARTY_SERVER_URL` to bake in a default Listen Together server).
 
 ## Package
 
 ```bash
-VITE_PARTY_SERVER_URL=https://… corepack pnpm --dir web/desktop dist
+corepack pnpm --dir web/desktop dist
 ```
 
-This writes the installer for the current OS to `release/`. CI (`.github/workflows/desktop.yml`) builds all three OSes:
+This bundles the renderer + Electron main/preload processes and writes the installer for the current OS to `release/` (pass `VITE_PARTY_SERVER_URL=https://…` if you run your own Listen Together server). CI (`.github/workflows/desktop.yml`) builds all three OSes:
 
 - **Windows**: NSIS installer (x64)
 - **macOS**: DMG (Apple silicon and Intel), ad-hoc signed

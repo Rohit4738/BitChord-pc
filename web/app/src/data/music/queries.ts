@@ -19,6 +19,7 @@ import {
   fetchCategories,
   fetchExplore,
   fetchHome,
+  type HomePaged,
   fetchLibrary,
   fetchLibraryPlaylists,
   fetchLikeStatus,
@@ -56,11 +57,11 @@ export const searchQuery = (query: string) =>
 export const browseQuery = (link: BrowseLink) =>
   queryOptions({ queryKey: ['music', 'browse', link.browseId, link.params], queryFn: () => fetchBrowse(link), staleTime: STALE });
 
-type HomePageParam = (() => Promise<Paged<Shelf[]>>) | null;
-export const homeQuery = () =>
+type HomePageParam = (() => Promise<HomePaged>) | null;
+export const homeQuery = (filter: string | null = null) =>
   infiniteQueryOptions({
-    queryKey: ['music', 'home'],
-    queryFn: ({ pageParam }: { pageParam: HomePageParam }) => (pageParam ? pageParam() : fetchHome()),
+    queryKey: ['music', 'home', filter ?? 'all'],
+    queryFn: ({ pageParam }: { pageParam: HomePageParam }) => (pageParam ? pageParam() : fetchHome(filter)),
     initialPageParam: null as HomePageParam,
     getNextPageParam: (last) => last.next ?? undefined,
     staleTime: STALE,
@@ -121,9 +122,9 @@ export function useBrowse(link: BrowseLink) {
   const { ready } = useYouTubeReady();
   return useQuery({ ...browseQuery(link), enabled: ready });
 }
-export function useHome() {
+export function useHome(filter: string | null = null) {
   const { ready } = useYouTubeReady();
-  return useInfiniteQuery({ ...homeQuery(), enabled: ready });
+  return useInfiniteQuery({ ...homeQuery(filter), enabled: ready });
 }
 export function usePlaylist(id: string) {
   const { ready } = useYouTubeReady();

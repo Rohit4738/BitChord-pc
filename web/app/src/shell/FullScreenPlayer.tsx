@@ -779,7 +779,7 @@ export function FullScreenPlayer() {
         ref={rootRef}
         // Over everything but menus and dialogs, which portal above it. The on-dark colours come from tokens.css (data-full-screen).
         // --art, the artwork's side: Apple's 461px at 1440px wide, and never taller than the screen leaves room for.
-        className={`fixed inset-0 z-[calc(var(--z-contextual-menus)-2)] isolate overflow-hidden text-primary [contain:strict] [transform:translate3d(0,0,0)] [--art:min(32vw,calc(100dvh-330px),720px)] max-md:[--art:min(84vw,calc(100dvh-330px),420px)]${isClosing ? ' pointer-events-none' : ''}${theater && playing && idle ? ' cursor-none' : ''}`}
+        className={`fixed inset-0 z-[calc(var(--z-contextual-menus)-2)] isolate overflow-hidden text-primary [contain:strict] [transform:translate3d(0,0,0)] [--art:clamp(180px,min(30vw,calc(100dvh-280px)),680px)] max-md:[--art:min(76vw,calc(100dvh-300px),380px)]${isClosing ? ' pointer-events-none' : ''}${theater && playing && idle ? ' cursor-none' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label="Now Playing"
@@ -801,10 +801,17 @@ export function FullScreenPlayer() {
           <VideoSurface fit="contain" className="size-full" />
         </div>
       )}
+      {desktop?.window && (
+        <div
+          className="fixed inset-x-0 top-0 z-1 h-8"
+          style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
+        />
+      )}
 
       <button
         type="button"
         data-fs-grabber
+        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         className={`group/grabber absolute top-0 left-1/2 z-2 flex h-9 w-28 -translate-x-1/2 touch-none cursor-grab items-start justify-center pt-2.5 transition-opacity duration-300 focus-visible:outline-none active:cursor-grabbing${hidden}`}
         aria-label="Minimize player"
         title="Slide down or click to minimize"
@@ -857,9 +864,9 @@ export function FullScreenPlayer() {
         className={
           theater
             ? `absolute inset-x-0 bottom-0 flex justify-center bg-[linear-gradient(to_top,rgb(0_0_0/0.72),rgb(0_0_0/0.35)_55%,transparent)] px-6 pt-32 pb-16 transition-[opacity,padding] duration-300 ease-panel${hidden}${videoLyricsOpen ? ' sm:pe-[364px]' : ''}`
-            : `grid h-full items-center justify-center gap-x-[clamp(48px,7vw,144px)] px-[clamp(24px,9vw,144px)] py-16 max-md:px-6 max-md:pb-18 ${
+            : `grid h-full items-center justify-center gap-x-[clamp(32px,5.5vw,132px)] px-[clamp(20px,6vw,128px)] py-14 [@media(max-height:740px)]:py-8 max-md:px-6 max-md:pb-16 ${
                 column
-                  ? 'grid-cols-[var(--art)_minmax(0,38vw)] max-md:grid-cols-[minmax(0,1fr)] max-md:grid-rows-[minmax(0,1fr)_auto] max-md:items-stretch max-md:gap-y-4'
+                  ? 'grid-cols-[var(--art)_minmax(0,38vw)] max-md:grid-cols-[minmax(0,1fr)] max-md:grid-rows-[auto_minmax(0,1fr)_auto] max-md:items-stretch max-md:gap-y-3'
                   : 'grid-cols-[var(--art)]'
               }`
         }
@@ -868,10 +875,21 @@ export function FullScreenPlayer() {
         <section
           ref={playerColRef}
           className={
-            theater ? 'flex w-[min(720px,100%)] min-w-0 flex-col' : `flex w-(--art) min-w-0 flex-col${column ? ' max-md:order-2 max-md:w-full' : ''}`
+            theater ? 'flex w-[min(720px,100%)] min-w-0 flex-col' : `flex w-(--art) min-w-0 flex-col${column ? ' max-md:order-3 max-md:w-full' : ''}`
           }
           aria-label="Player"
         >
+          {column && !theater && nowPlaying && (
+            <div className="mb-1 hidden items-center gap-3 max-md:flex">
+              {nowPlaying.artworkUrl && (
+                <img src={sizedArtwork(nowPlaying.artworkUrl, 128)} alt="" className="size-11 shrink-0 rounded-[7px] object-cover shadow-md" />
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate type-body-emphasized text-white">{nowPlaying.title}</p>
+                <p className="truncate type-subhead text-white/70">{nowPlaying.artist}</p>
+              </div>
+            </div>
+          )}
           <div ref={artSlotRef} className={`w-(--art)${column ? ' max-md:hidden' : ''}${theater ? ' hidden' : ''}`}>
             <div ref={artFlyRef} className="origin-center">
               {/* Shrinks a touch while paused, as Apple's does. Beside a column, a music video plays here at 16:9. */}

@@ -23,6 +23,9 @@ import {
 import { summary } from '@/addons/format';
 import type { ResolvedAddonStream } from '@/addons/resolve';
 import { equalPowerCrossfade } from '@/playback/equalPowerFade';
+import { applySinkToTarget, clampSpeed, needsWebAudioDsp, useAudioDsp } from '@/playback/audioDsp';
+import { isDownloadedVideoId } from '@/playback/download';
+import { createAudioBus, type AudioBus } from '@/playback/audioBus';
 import { useKaraoke } from '@/playback/karaoke/store';
 import { trackLog } from '@/playback/trackLog';
 import type { LoadedTrack, SourceMergeResult, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
@@ -57,6 +60,7 @@ export interface AudioPipelineRuntime {
   bufferedAheadSec: number | null;
   playbackRate: number | null;
   deckGain: number;
+  dspAnalyser?: AnalyserNode | null;
 }
 
 export type PlayerStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'buffering' | 'error';
@@ -238,7 +242,7 @@ export function getPlayhead(): { sec: number; paused: boolean } | null {
 export function getAudioPipelineRuntime(): AudioPipelineRuntime {
   const deck = decks?.[active] ?? null;
   const audio = deck?.audio ?? null;
-  const ctx = graph?.ctx ?? null;
+  const ctx = audioBus?.ctx ?? null;
 
   let bufferedAheadSec: number | null = null;
   if (audio && audio.buffered.length > 0) {
@@ -273,6 +277,7 @@ export function getAudioPipelineRuntime(): AudioPipelineRuntime {
     bufferedAheadSec: bufferedAheadSec !== null ? Math.round(bufferedAheadSec * 10) / 10 : null,
     playbackRate: audio && Number.isFinite(audio.playbackRate) ? audio.playbackRate : null,
     deckGain: deck?.gain ?? 1,
+    dspAnalyser: audioBus?.dsp.analyser ?? null,
   };
 }
 
@@ -311,6 +316,9 @@ function getDecks(): Promise<Deck[]> {
       bindElement(deck, n);
       return deck;
     });
+    applyPlaybackSpeed();
+    void applyOutputDevice();
+    syncDspGraph();
     applyVolumes();
     // For browser-driven tests: the elements aren't in the DOM.
     if (import.meta.env.DEV) Object.defineProperty(window, '__bcAudio', { get: getAudio, configurable: true });
@@ -350,23 +358,136 @@ export function pauseForSleep(): void {
 function applyVolumes() {
   const { volume, muted } = usePlayer.getState();
   const level = (muted ? 0 : Math.min(1, Math.max(0, volume))) * sleepGain;
-  if (graph) {
+  if (audioBus) {
     // Routed through Web Audio: the elements stay at 1 and the graph carries volume and the fade.
-    const now = graph.ctx.currentTime;
-    graph.master.gain.setTargetAtTime(level, now, 0.015);
+    const now = audioBus.ctx.currentTime;
+    audioBus.master.gain.setTargetAtTime(level, now, 0.015);
     (decks ?? []).forEach((deck, n) => {
       deck.audio.volume = 1;
-      graph!.decks[n]!.fader.gain.setTargetAtTime(deck.gain, now, 0.015);
+      audioBus!.decks[n]!.fader.gain.setTargetAtTime(deck.gain, now, 0.015);
     });
     return;
   }
   for (const deck of decks ?? []) deck.audio.volume = level * deck.gain;
 }
 
-// ---- AutoMix (playback/automix): the two decks routed through Web Audio, mixed like a DJ ----
+// ---- Web Audio Bus & DSP (Equalizer, Balance, Loudness Norm, Skip Silence, Output Device) ----
 
+let audioBus: AudioBus | null = null;
 let graph: AutomixGraph | null = null;
 let graphPromise: Promise<AutomixGraph | null> | null = null;
+let silenceBoosted = false;
+let silenceBelowSinceMs: number | null = null;
+let silenceTimer: number | null = null;
+
+function ensureAudioBus(): AudioBus | null {
+  const all = decks;
+  if (!all) return null;
+  if (!audioBus) {
+    audioBus = createAudioBus(all.map((d) => d.audio));
+    applyVolumes();
+    void applyOutputDevice();
+  }
+  return audioBus;
+}
+
+function applyPlaybackSpeed(overrideRate?: number): void {
+  if (!decks || graph?.dj.loopMixing) return;
+  const speed = clampSpeed(useAudioDsp.getState().speed);
+  const rate = overrideRate ?? speed;
+  for (const deck of decks) {
+    deck.audio.preservesPitch = true;
+    if (Math.abs(deck.audio.playbackRate - rate) > 0.001) {
+      deck.audio.playbackRate = rate;
+    }
+  }
+}
+
+async function applyOutputDevice(): Promise<void> {
+  const { outputDeviceId } = useAudioDsp.getState();
+  if (audioBus) {
+    await applySinkToTarget(audioBus.ctx, outputDeviceId);
+  }
+  for (const deck of decks ?? []) {
+    await applySinkToTarget(deck.audio, outputDeviceId);
+  }
+}
+
+function stopSilenceMonitor(): void {
+  if (silenceTimer !== null) {
+    window.clearInterval(silenceTimer);
+    silenceTimer = null;
+  }
+  silenceBelowSinceMs = null;
+  if (silenceBoosted) {
+    silenceBoosted = false;
+    applyPlaybackSpeed();
+  }
+}
+
+function syncSilenceMonitor(): void {
+  const { skipSilence, speed } = useAudioDsp.getState();
+  const { status } = usePlayer.getState();
+  if (!skipSilence || !audioBus || status !== 'playing' || holding || fade) {
+    stopSilenceMonitor();
+    return;
+  }
+  if (silenceTimer !== null) return;
+  silenceTimer = window.setInterval(() => {
+    const activeDeck = decks?.[active];
+    if (!audioBus || !activeDeck || activeDeck.audio.paused || holding || fade) {
+      stopSilenceMonitor();
+      return;
+    }
+    const duration = activeDeck.audio.duration;
+    const remaining = Number.isFinite(duration) ? duration - activeDeck.audio.currentTime : 999;
+    if (remaining <= 1.5) {
+      if (silenceBoosted) {
+        silenceBoosted = false;
+        applyPlaybackSpeed();
+      }
+      silenceBelowSinceMs = null;
+      return;
+    }
+    const rms = audioBus.dsp.measureRms();
+    const now = performance.now();
+    if (rms < 0.004) {
+      silenceBelowSinceMs ??= now;
+      if (!silenceBoosted && now - silenceBelowSinceMs >= 450) {
+        silenceBoosted = true;
+        applyPlaybackSpeed(Math.min(4, clampSpeed(speed) * 3));
+      }
+    } else if (rms >= 0.008) {
+      silenceBelowSinceMs = null;
+      if (silenceBoosted) {
+        silenceBoosted = false;
+        applyPlaybackSpeed();
+      }
+    }
+  }, 80);
+}
+
+function syncDspGraph(): void {
+  const dspState = useAudioDsp.getState();
+  const shouldRoute = needsWebAudioDsp(dspState);
+  const b = shouldRoute ? ensureAudioBus() : audioBus;
+  if (b) {
+    void b.ctx.resume();
+    b.dsp.apply(dspState, usePlayer.getState().nowPlaying?.loudnessDb);
+  }
+  syncSilenceMonitor();
+}
+
+useAudioDsp.subscribe((state, prev) => {
+  if (state.speed !== prev.speed) {
+    silenceBoosted = false;
+    applyPlaybackSpeed();
+  }
+  if (state.outputDeviceId !== prev.outputDeviceId) {
+    void applyOutputDevice();
+  }
+  syncDspGraph();
+});
 /** The track AutoMix loaded on the back deck, for the handoff. */
 let mixLoaded: { videoId: string; track: LoadedTrack } | null = null;
 /**
@@ -380,6 +501,7 @@ let holding = false;
 function ensureAutomix(): Promise<AutomixGraph | null> {
   const all = decks;
   if (!all) return Promise.resolve(null);
+  const existingBus = ensureAudioBus();
   graphPromise ??= import('@/playback/automix').then(({ createAutomixGraph, analyzer }) => {
     const built = createAutomixGraph(
       all.map((d) => d.audio),
@@ -435,8 +557,11 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
         },
       }),
       (snap) => usePlayer.setState({ automixState: snap }),
+      existingBus,
     );
     graph = built;
+    audioBus = built;
+    syncDspGraph();
     applyVolumes();
     if (import.meta.env.DEV) Object.assign(window, { __bcAutomix: built, __bcAnalyzer: analyzer });
     return built;
@@ -505,10 +630,10 @@ function automixHandoff() {
  * Automix never has. Null before the first play.
  */
 export async function karaokeRoute() {
-  const g = await ensureAutomix();
-  if (!g || !decks) return null;
-  void g.ctx.resume();
-  return { ctx: g.ctx, deck: g.decks[active]!, audio: decks[active]!.audio };
+  const b = ensureAudioBus();
+  if (!b || !decks) return null;
+  void b.ctx.resume();
+  return { ctx: b.ctx, deck: b.decks[active]!, audio: decks[active]!.audio };
 }
 
 // Karaoke's session (playback/karaoke) loads the first time it is turned on.
@@ -992,6 +1117,18 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 }));
 
+usePlayer.subscribe((state, prev) => {
+  if (state.status !== prev.status) syncSilenceMonitor();
+  if (state.nowPlaying?.loudnessDb !== prev.nowPlaying?.loudnessDb || state.nowPlaying?.videoId !== prev.nowPlaying?.videoId) {
+    silenceBelowSinceMs = null;
+    if (silenceBoosted) {
+      silenceBoosted = false;
+      applyPlaybackSpeed();
+    }
+    syncDspGraph();
+  }
+});
+
 // For browser-driven tests, next to __bcAudio.
 if (import.meta.env.DEV) {
   Object.assign(window, {
@@ -1033,7 +1170,8 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
   cancelCrossfade();
   const token = ++loadToken;
 
-  if (!extensionReady()) {
+  const offlineOrLocal = entry.track.videoId.startsWith('local:') || isDownloadedVideoId(entry.track.videoId);
+  if (!offlineOrLocal && !extensionReady()) {
     usePlayer.setState({
       index: at,
       nowPlaying: { ...hintOf(entry.track), title: entry.track.title || 'Can’t play this here yet' },
@@ -1634,6 +1772,8 @@ function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[]) 
     loudnessDb: track.loudnessDb,
   };
   usePlayer.setState({ nowPlaying, error: null });
+  applyPlaybackSpeed();
+  syncDspGraph();
   updateMediaSession(nowPlaying);
   followVideo();
 }

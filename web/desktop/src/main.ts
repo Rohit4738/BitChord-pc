@@ -1,7 +1,7 @@
 // First: the `browser` global the extension's lib code expects.
 import { chromeUserAgent, EXTENSION_ORIGIN, extensionStorage, setTabsHost } from './browserShim';
 
-import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
+import { app, BrowserWindow, ipcMain, net, protocol, screen, session } from 'electron';
 import { existsSync, statSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -16,9 +16,31 @@ import { releaseMemoryWhileHidden } from './memory';
 import { closeToTray, flushDesktopSettings, onSessionEnd, settingsNow, setUpTray } from './tray';
 import { setUpThumbar, type ThumbarController } from './thumbar';
 import { ensureAppFolders } from './appPaths';
-import { revealDownload, saveDownload } from './downloads';
+import { deleteDownload, listDownloads, revealDownload, saveDownload } from './downloads';
+import {
+  getLocalFolders,
+  listLocalTracks,
+  localScheme,
+  pickAndAddLocalFolder,
+  removeLocalFolder,
+  scanLocalLibrary,
+  serveLocalMedia,
+} from './localMusic';
 import { configFlush, configGet, configSet } from './configStore';
+import { MediaKeysController } from './mediaKeys';
 import { playbackFlush, playbackGet, playbackSaveNow, playbackSet } from './playbackStore';
+import { applyProxySettings, getProxySettings } from './proxyConfig';
+import { clearAppCaches, getStorageBreakdown } from './storageStats';
+import {
+  MINI_MIN_HEIGHT,
+  MINI_MIN_WIDTH,
+  NORMAL_MIN_HEIGHT,
+  NORMAL_MIN_WIDTH,
+  resolveInitialBounds,
+  resolveMiniBounds,
+  type PersistedWindowState,
+  type Rect,
+} from './windowState';
 import { browserWindows, closeBrowserWindow, openBrowserWindow, openExternally, opensInApp } from './windows';
 
 
@@ -45,6 +67,8 @@ protocol.registerSchemesAsPrivileged([
   },
   // Addon audio, fetched without an Origin (addons.ts).
   mediaScheme,
+  // Local files and offline downloads, streamed safely with HTTP Range.
+  localScheme,
 ]);
 
 // Sites see Chrome; Google's sign-in windows keep Electron's own agent (windows.ts).
@@ -68,6 +92,9 @@ if (!app.requestSingleInstanceLock()) app.quit();
 
 let mainWindow: BrowserWindow | null = null;
 let thumbar: ThumbarController | null = null;
+let mediaKeys: MediaKeysController | null = null;
+let miniMode = false;
+let windowSaveTimer: ReturnType<typeof setTimeout> | undefined;
 
 // ---- The site, from the app's own files ------------------------------------------
 
@@ -111,6 +138,21 @@ function isPartyRequest(request: RequestContext): boolean {
 }
 
 const LYRIC_HOSTS = new Set<string>(LYRIC_ORIGINS);
+const SCROBBLE_HOSTS = new Set<string>([
+  'https://ws.audioscrobbler.com',
+  'https://libre.fm',
+  'https://www.libre.fm',
+  'https://api.listenbrainz.org',
+]);
+
+function isScrobbleRequest(request: RequestContext): boolean {
+  if (request.own || request.initiator !== appHost()) return false;
+  try {
+    return SCROBBLE_HOSTS.has(new URL(request.url).origin);
+  } catch {
+    return false;
+  }
+}
 
 /**
  * The page asking a lyric provider directly. Some answer only the origins they
@@ -139,12 +181,19 @@ function installHeaderRules(): void {
     // clients, which send no Origin. The desktop app is the latter, as the
     // Android app is; its replies then get the CORS headers the page needs.
     extraRequestHeaders(request, headers) {
-      if (isPartyRequest(request)) deleteHeader(headers, 'origin');
+      if (isPartyRequest(request) || isScrobbleRequest(request)) deleteHeader(headers, 'origin');
     },
     extraResponseHeaders(request, headers) {
       if (isLyricRequest(request)) {
         deleteHeader(headers, 'access-control-allow-origin');
         headers['Access-Control-Allow-Origin'] = ['*'];
+        return;
+      }
+      if (isScrobbleRequest(request)) {
+        deleteHeader(headers, 'access-control-allow-origin');
+        headers['Access-Control-Allow-Origin'] = ['*'];
+        headers['Access-Control-Allow-Methods'] = ['GET, POST, OPTIONS'];
+        headers['Access-Control-Allow-Headers'] = ['Content-Type, Authorization'];
         return;
       }
       if (!isPartyRequest(request) || request.resourceType === 'webSocket') return;
@@ -223,11 +272,20 @@ function serveBridge(): void {
 // ---- The window ------------------------------------------------------------------
 
 function createMainWindow(): void {
+  const cfg = configGet();
+  const savedWindow = cfg.windowState as PersistedWindowState | undefined;
+  const display = savedWindow?.bounds
+    ? screen.getDisplayMatching(savedWindow.bounds)
+    : screen.getPrimaryDisplay();
+  const initialBounds = resolveInitialBounds(savedWindow?.bounds, display.workArea);
+
   mainWindow = new BrowserWindow({
-    width: 1280,
-    height: 820,
-    minWidth: 760,
-    minHeight: 560,
+    x: initialBounds.x,
+    y: initialBounds.y,
+    width: initialBounds.width,
+    height: initialBounds.height,
+    minWidth: NORMAL_MIN_WIDTH,
+    minHeight: NORMAL_MIN_HEIGHT,
     title: 'BitChord',
     show: false,
     backgroundColor: '#000000',
@@ -246,8 +304,25 @@ function createMainWindow(): void {
     },
   });
 
+  if (savedWindow?.maximized) mainWindow.maximize();
   mainWindow.once('ready-to-show', () => mainWindow?.show());
   thumbar?.attach(mainWindow);
+
+  const scheduleBoundsSave = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (windowSaveTimer) clearTimeout(windowSaveTimer);
+    windowSaveTimer = setTimeout(() => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      if (miniMode) {
+        if (!mainWindow.isFullScreen()) configSet({ miniBounds: mainWindow.getBounds() });
+        return;
+      }
+      const maximized = mainWindow.isMaximized();
+      const prev = configGet().windowState as PersistedWindowState | undefined;
+      const bounds = maximized || mainWindow.isFullScreen() ? prev?.bounds : mainWindow.getNormalBounds();
+      configSet({ windowState: { bounds, maximized } });
+    }, 250);
+  };
 
   // Tell the page when the window enters or leaves OS full screen, so the
   // full-screen player can show or hide its own toggle accordingly.
@@ -259,12 +334,21 @@ function createMainWindow(): void {
     mainWindow.webContents.send('bitchord-desktop:window-state', {
       maximized: mainWindow.isMaximized(),
       fullscreen: mainWindow.isFullScreen(),
+      mini: miniMode,
     });
   };
   mainWindow.on('enter-full-screen', broadcastWindowState);
   mainWindow.on('leave-full-screen', broadcastWindowState);
-  mainWindow.on('maximize', broadcastWindowState);
-  mainWindow.on('unmaximize', broadcastWindowState);
+  mainWindow.on('maximize', () => {
+    broadcastWindowState();
+    scheduleBoundsSave();
+  });
+  mainWindow.on('unmaximize', () => {
+    broadcastWindowState();
+    scheduleBoundsSave();
+  });
+  mainWindow.on('resize', scheduleBoundsSave);
+  mainWindow.on('move', scheduleBoundsSave);
 
   // Sign-ins open in the app's own browser; every other link in the system's.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -310,26 +394,47 @@ app.on('second-instance', showMainWindow);
 /** The page's Settings → Desktop section (web/app/src/desktop.ts, through preload.ts). */
 async function serveDesktopSettings(): Promise<void> {
   const update = await setUpTray(() => mainWindow, createMainWindow);
+  mediaKeys = new MediaKeysController(() => mainWindow, settingsNow().globalMediaKeys);
   ipcMain.handle('bitchord-desktop:settings', (event) => (fromPage(event) ? settingsNow() : null));
-  ipcMain.handle('bitchord-desktop:set-settings', (event, change: unknown) =>
-    fromPage(event) && change && typeof change === 'object' ? update(change) : null,
-  );
+  ipcMain.handle('bitchord-desktop:set-settings', async (event, change: unknown) => {
+    if (!fromPage(event) || !change || typeof change !== 'object') return null;
+    const next = await update(change);
+    mediaKeys?.setEnabled(next.globalMediaKeys);
+    return next;
+  });
 }
 
 app.whenReady().then(async () => {
   ensureAppFolders();
+  void applyProxySettings(getProxySettings());
   serveRenderer();
   serveAddonMedia(PAGE_ORIGIN);
+  serveLocalMedia(PAGE_ORIGIN);
   installHeaderRules();
   serveBridge();
   await serveDesktopSettings();
 
   // The app's own folder in the user's Music directory, and its JSON config.
   ipcMain.handle('bitchord-app:get-root', (event) => (fromPage(event) ? ensureAppFolders() : null));
-  ipcMain.handle('bitchord-downloads:save', (event, name: unknown, extension: unknown, bytes: unknown) =>
-    fromPage(event) ? saveDownload(name, extension, bytes) : null,
+  ipcMain.handle('bitchord-downloads:save', (event, name: unknown, extension: unknown, bytes: unknown, meta: unknown) =>
+    fromPage(event) ? saveDownload(name, extension, bytes, meta) : null,
   );
+  ipcMain.handle('bitchord-downloads:list', (event) => (fromPage(event) ? listDownloads() : []));
+  ipcMain.handle('bitchord-downloads:delete', (event, target: unknown) => (fromPage(event) ? deleteDownload(target) : false));
   ipcMain.handle('bitchord-downloads:reveal', (event, path: unknown) => (fromPage(event) ? revealDownload(path) : false));
+  ipcMain.handle('bitchord-local:folders', (event) => (fromPage(event) ? getLocalFolders() : []));
+  ipcMain.handle('bitchord-local:pick-folder', (event) => (fromPage(event) ? pickAndAddLocalFolder(mainWindow) : { folders: [], added: null }));
+  ipcMain.handle('bitchord-local:remove-folder', (event, folder: unknown) =>
+    fromPage(event) && typeof folder === 'string' ? removeLocalFolder(folder) : getLocalFolders(),
+  );
+  ipcMain.handle('bitchord-local:tracks', (event) => (fromPage(event) ? listLocalTracks() : []));
+  ipcMain.handle('bitchord-local:scan', (event) => (fromPage(event) ? scanLocalLibrary() : []));
+  ipcMain.handle('bitchord-network:get-proxy', (event) => (fromPage(event) ? getProxySettings() : null));
+  ipcMain.handle('bitchord-network:set-proxy', async (event, settings: unknown) =>
+    fromPage(event) ? applyProxySettings(settings) : null,
+  );
+  ipcMain.handle('bitchord-storage:stats', async (event) => (fromPage(event) ? getStorageBreakdown() : null));
+  ipcMain.handle('bitchord-storage:clear-cache', async (event) => (fromPage(event) ? clearAppCaches() : null));
   ipcMain.handle('bitchord-config:get', (event) => (fromPage(event) ? configGet() : null));
   ipcMain.handle('bitchord-config:set', (event, patch: unknown) => {
     if (!fromPage(event)) return null;
@@ -355,11 +460,45 @@ app.whenReady().then(async () => {
   ipcMain.handle('bitchord-window:state', (event) => (!fromPage(event) ? null : {
     maximized: mainWindow?.isMaximized() ?? false,
     fullscreen: mainWindow?.isFullScreen() ?? false,
+    mini: miniMode,
   }));
   ipcMain.handle('bitchord-window:set-fullscreen', (event, on: unknown) => {
     if (!fromPage(event) || !mainWindow) return null;
     mainWindow.setFullScreen(!!on);
     return mainWindow.isFullScreen();
+  });
+  ipcMain.handle('bitchord-window:set-mini', (event, on: unknown, alwaysOnTop: unknown) => {
+    if (!fromPage(event) || !mainWindow) return false;
+    const wantMini = !!on;
+    if (wantMini === miniMode) return miniMode;
+    const cfg = configGet();
+    if (wantMini) {
+      if (mainWindow.isFullScreen()) mainWindow.setFullScreen(false);
+      if (mainWindow.isMaximized()) mainWindow.unmaximize();
+      const prev = cfg.windowState as PersistedWindowState | undefined;
+      configSet({ windowState: { bounds: mainWindow.getNormalBounds(), maximized: prev?.maximized ?? false } });
+      miniMode = true;
+      const display = screen.getDisplayMatching(mainWindow.getBounds());
+      const miniBounds = resolveMiniBounds(cfg.miniBounds as Rect | undefined, display.workArea);
+      mainWindow.setMinimumSize(MINI_MIN_WIDTH, MINI_MIN_HEIGHT);
+      mainWindow.setBounds(miniBounds);
+      mainWindow.setAlwaysOnTop(alwaysOnTop !== false, 'floating');
+    } else {
+      configSet({ miniBounds: mainWindow.getBounds() });
+      miniMode = false;
+      mainWindow.setAlwaysOnTop(false);
+      mainWindow.setMinimumSize(NORMAL_MIN_WIDTH, NORMAL_MIN_HEIGHT);
+      const saved = cfg.windowState as PersistedWindowState | undefined;
+      const display = saved?.bounds ? screen.getDisplayMatching(saved.bounds) : screen.getPrimaryDisplay();
+      mainWindow.setBounds(resolveInitialBounds(saved?.bounds, display.workArea));
+      if (saved?.maximized) mainWindow.maximize();
+    }
+    mainWindow.webContents.send('bitchord-desktop:window-state', {
+      maximized: mainWindow.isMaximized(),
+      fullscreen: mainWindow.isFullScreen(),
+      mini: miniMode,
+    });
+    return miniMode;
   });
 
   // Window control IPC for the frameless custom title bar.
@@ -384,6 +523,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  mediaKeys?.unregister();
   thumbar?.dispose();
   playbackFlush();
   extensionStorage().flush();

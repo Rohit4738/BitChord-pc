@@ -484,7 +484,7 @@ export default function ArtistPage() {
     <>
       {/* The hero (report §4): full-bleed, tracks wide animation aspect when playing so it isn't stretched or clipped. */}
       <header
-        className="relative w-full min-h-[340px] max-h-[min(704px,82vh)] overflow-hidden"
+        className="relative w-full min-h-[280px] max-h-[min(620px,68vh)] overflow-hidden"
         style={{ aspectRatio: String(heroAspect) }}
       >
         <BackButton variant="overlay" className="absolute top-4 left-(--body-gutter) z-2" />

@@ -35,11 +35,11 @@
   --footnote: 400 11px / 14px var(--font-family);
 
   /* ---- Layout ------------------------------------------------------------ */
-  --web-navigation-width: 260px;
-  --body-gutter: 25px;
+  --web-navigation-width: 248px;
+  --body-gutter: 24px;
   --player-pill-height: 56px;
   --player-bottom-offset: 20px;
-  --side-panel-width: 300px;
+  --side-panel-width: 296px;
   --mobile-top-bar-height: 52px;
   --mini-player-height: 52px;
 
@@ -147,15 +147,49 @@
   --skeleton-shimmer: #ffffff99;
 }
 
-@media (min-width: 1000px) {
+@media (min-width: 640px) and (max-width: 959.98px) {
   :root {
-    --body-gutter: 40px;
+    --web-navigation-width: 204px;
+    --body-gutter: 24px;
+    --side-panel-width: 280px;
   }
 }
 
-@media (min-width: 484px) and (max-width: 767.31px) {
+@media (min-width: 960px) and (max-width: 1379.98px) {
   :root {
-    --web-navigation-width: 33.8842975207vw;
+    --web-navigation-width: 232px;
+    --body-gutter: 32px;
+    --side-panel-width: 292px;
+  }
+}
+
+@media (min-width: 1380px) {
+  :root {
+    --web-navigation-width: 256px;
+    --body-gutter: 40px;
+    --side-panel-width: 316px;
+  }
+}
+
+@media (min-width: 1680px) {
+  :root {
+    --web-navigation-width: 260px;
+    --body-gutter: 44px;
+    --side-panel-width: 340px;
+  }
+}
+
+@media (min-width: 640px) {
+  :root[data-sidebar-collapsed='true'] {
+    --web-navigation-width: 72px;
+  }
+}
+
+@media (max-height: 760px) {
+  :root {
+    --player-bottom-offset: 12px;
+    --player-pill-height: 52px;
+    --mobile-top-bar-height: 48px;
   }
 }
 

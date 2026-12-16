@@ -1,4 +1,6 @@
 import { qualityOf } from '@/shell/quality';
+import { EQUALIZER_PRESETS } from '@/playback/equalizerCurve';
+import type { AudioDspSettings } from '@/playback/audioDsp';
 import type { AudioPipelineRuntime, NowPlaying } from '@/state/player';
 
 export interface PipelineRow {
@@ -33,6 +35,7 @@ export interface AudioPipelineInput {
   outputDeviceLabel: string | null;
   platform: string | null;
   isDesktop: boolean;
+  dsp?: AudioDspSettings;
 }
 
 const LOSSLESS_CODECS = new Set(['FLAC', 'ALAC', 'WAV', 'PCM', 'AIFF', 'DSD', 'MLP', 'TRUEHD']);
@@ -99,13 +102,17 @@ function qualitySubtitle(input: AudioPipelineInput): string {
 }
 
 function bitExactVerdict(input: AudioPipelineInput): string {
-  const { nowPlaying, runtime, volume, muted, mixing } = input;
+  const { nowPlaying, runtime, volume, muted, mixing, dsp } = input;
   const stream = nowPlaying?.stream ?? null;
   if (!stream) return '—';
   if (!isLosslessCodec(stream.codec, stream.bitDepth)) {
     return 'No — lossy compressed source';
   }
   if (muted) return 'No — output muted';
+  if (dsp?.equalizer.enabled) return 'No — Equalizer / Tone DSP active';
+  if (dsp && Math.abs(dsp.balance) >= 0.02) return 'No — L/R stereo balance shift';
+  if (dsp?.loudnessNorm) return 'No — loudness normalization';
+  if (dsp && Math.abs(dsp.speed - 1) > 0.01) return `No — ${dsp.speed.toFixed(2)}× playback speed`;
   const volumePct = Math.round(Math.min(1, Math.max(0, volume)) * 100);
   if (volumePct < 100) return `No — digital volume (${volumePct}%)`;
   if (mixing || runtime.deckGain < 0.999) return 'No — active mix gain';
@@ -123,7 +130,10 @@ function bitExactVerdict(input: AudioPipelineInput): string {
 }
 
 export function buildAudioPipeline(input: AudioPipelineInput): AudioPipelineModel {
-  const { nowPlaying, runtime, volume, muted, crossfadeSec, automix, automixBars, mixing } = input;
+  const { nowPlaying, runtime, volume, muted, crossfadeSec, automix, automixBars, mixing, dsp } = input;
+  const eqSummary = !dsp?.equalizer.enabled
+    ? 'Off'
+    : `${dsp.equalizer.preset === 'CUSTOM' ? 'Custom' : (EQUALIZER_PRESETS.find((p) => p.id === dsp.equalizer.preset)?.label ?? 'Custom')}${dsp.equalizer.toneX || dsp.equalizer.toneY ? ' · Tone' : ''}`;
   const stream = nowPlaying?.stream ?? null;
   const lossless = isLosslessCodec(stream?.codec, stream?.bitDepth);
 
@@ -245,8 +255,10 @@ export function buildAudioPipeline(input: AudioPipelineInput): AudioPipelineMode
         title: 'DSP & Mixer',
         rows: [
           { label: 'Format', value: dspFormat },
+          { label: 'Equalizer', value: eqSummary },
+          { label: 'Speed', value: dsp && Math.abs(dsp.speed - 1) > 0.01 ? `${dsp.speed.toFixed(2)}×` : '1.0×' },
           { label: 'Sample rate', value: runtime.outputSampleRateHz ? formatSampleRate(runtime.outputSampleRateHz) : '—' },
-          { label: 'Loudness', value: loudnessValue },
+          { label: 'Loudness', value: dsp?.loudnessNorm ? `${loudnessValue} · Normalized` : loudnessValue },
           { label: 'Blend / FX', value: blendValue },
           { label: 'Output gain', value: gainValue },
           { label: 'Latency', value: latencyValue },

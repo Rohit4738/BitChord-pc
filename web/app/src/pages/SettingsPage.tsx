@@ -1,11 +1,12 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
-import { ChevronRight, Download, Monitor, Palette, PlayCircle, Puzzle, Search, User, Users, Video, X } from 'lucide-react';
+import { ChevronRight, Database, Download, Globe, HardDrive, Keyboard, Monitor, Palette, PlayCircle, Puzzle, Radio, Search, Sliders, User, Users, Video, X } from 'lucide-react';
 import { ensureAddonsLoaded, useAddons } from '@/addons/store';
 import { config } from '@/config';
 import { desktop } from '@/desktop';
 import { PageHeader } from '@/components/PageHeader';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { useParty } from '@/party/useParty';
+import { useUi } from '@/state/ui';
 import { settingsUi } from './settingsStyles';
 
 export function Glyph({ Icon, color, ink }: { Icon: ComponentType<{ size?: number }>; color: string; ink?: string }) {
@@ -56,7 +57,7 @@ export default function SettingsPage() {
   const addonsMatch = config.desktop && (match('Addons') || match('Sources'));
   const desktopMatch = config.desktop && (match('Desktop') || match('Tray') || match('Menu Bar'));
   const generalMatch =
-    addonsMatch || desktopMatch || ['Downloads', 'Playback', 'Content Preference', 'Appearance'].some((title) => match(title));
+    addonsMatch || desktopMatch || ['Downloads', 'Playback', 'Equalizer', 'Scrobbling', 'Network & Proxy', 'Storage & Cache', 'Backup & Replay Data', 'Keyboard Shortcuts', 'Content Preference', 'Appearance'].some((title) => match(title));
 
   return (
     <div className={settingsUi.centered}>
@@ -112,7 +113,13 @@ export default function SettingsPage() {
               <LinkRow to="/settings/downloads" icon={<Download size={20} />} title="Downloads" value="Offline playback" />
             )}
             {match('Playback') && (
-              <LinkRow to="/settings/playback" icon={<PlayCircle size={20} />} title="Playback" value="Autoplay, crossfade, Automix" />
+              <LinkRow to="/settings/playback" icon={<PlayCircle size={20} />} title="Playback" value="Equalizer, speed, crossfade, Automix" />
+            )}
+            {match('Equalizer') && (
+              <LinkRow to="/settings/equalizer" icon={<Sliders size={20} />} title="Equalizer" value="Tone pad, 7-band EQ, balance" />
+            )}
+            {match('Backup & Replay Data') && (
+              <LinkRow to="/settings/data" icon={<Database size={20} />} title="Backup & Replay Data" value="Export, import, stats" />
             )}
             {match('Content Preference') && (
               <LinkRow to="/settings/content" icon={<Video size={20} />} title="Content Preference" value="Music-only playback" />
@@ -120,8 +127,29 @@ export default function SettingsPage() {
             {match('Appearance') && (
               <LinkRow to="/settings/appearance" icon={<Palette size={20} />} title="Appearance" value="Theme and artwork" />
             )}
+            {match('Scrobbling') && (
+              <LinkRow to="/settings/scrobbling" icon={<Radio size={20} />} title="Scrobbling" value="Last.fm & ListenBrainz" />
+            )}
+            {desktopMatch && match('Network & Proxy') && (
+              <LinkRow to="/settings/proxy" icon={<Globe size={20} />} title="Network & Proxy" value="HTTP / SOCKS / PAC" />
+            )}
+            {desktopMatch && match('Storage & Cache') && (
+              <LinkRow to="/settings/storage" icon={<HardDrive size={20} />} title="Storage & Cache" value="Disk usage & cleanup" />
+            )}
             {desktopMatch && (
               <LinkRow to="/settings/desktop" icon={<Monitor size={20} />} title="Desktop" value={DESKTOP_DETAIL} />
+            )}
+            {match('Keyboard Shortcuts') && (
+              <button
+                type="button"
+                onClick={() => useUi.getState().setShortcutsOpen(true)}
+                className={`${settingsUi.integrationPlain} ${settingsUi.linkRow} w-full text-left`}
+              >
+                <span className={settingsUi.integrationName}>Keyboard Shortcuts</span>
+                <span className={settingsUi.value}>
+                  <Keyboard size={16} />
+                </span>
+              </button>
             )}
           </Card>
         )}

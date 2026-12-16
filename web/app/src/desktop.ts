@@ -11,6 +11,8 @@ import { queryClient } from '@/lib/queryClient';
 export interface DesktopSettings {
   /** Closing the window keeps BitChord running in the system tray (the menu bar on macOS). */
   closeToTray: boolean;
+  /** Register hardware media keys (Play/Pause, Next, Previous, Stop) while in background. */
+  globalMediaKeys?: boolean;
 }
 
 export interface SavedPlayback {
@@ -28,13 +30,75 @@ interface WindowControls {
   close(): void;
 }
 
-interface DesktopWindow {
-  state(): Promise<{ maximized: boolean; fullscreen: boolean }>;
-  setFullScreen(on: boolean): Promise<boolean>;
-  onStateChange?(callback: (state: { maximized: boolean; fullscreen: boolean }) => void): () => void;
+export interface DownloadMetaInput {
+  videoId?: string;
+  title?: string;
+  artist?: string;
+  album?: string | null;
+  durationSec?: number | null;
+  thumbnailUrl?: string | null;
+  format?: string | null;
 }
 
-export type ThumbarAction = 'toggleShuffle' | 'previous' | 'togglePlay' | 'next' | 'cycleRepeat';
+export interface DownloadedTrack {
+  id: string;
+  videoId: string;
+  title: string;
+  artist: string;
+  album: string | null;
+  durationSec: number | null;
+  thumbnailUrl: string | null;
+  format: string;
+  filePath: string;
+  sizeBytes: number;
+  downloadedAt: number;
+  streamUrl: string;
+}
+
+export interface LocalTrack {
+  id: string;
+  title: string;
+  artist: string;
+  album: string | null;
+  trackNumber: number | null;
+  durationSec: number | null;
+  sampleRateHz: number | null;
+  channels: number | null;
+  bitDepth: number | null;
+  codec: string;
+  folder: string;
+  filePath: string;
+  sizeBytes: number;
+  mtimeMs: number;
+  artworkUrl: string | null;
+}
+
+export type ProxyMode = 'system' | 'direct' | 'fixed_servers' | 'pac_script';
+
+export interface ProxySettings {
+  mode: ProxyMode;
+  proxyRules: string;
+  pacUrl: string;
+  bypassList: string;
+}
+
+export interface StorageBreakdown {
+  downloadsBytes: number;
+  thumbnailsBytes: number;
+  lyricsBytes: number;
+  cacheBytes: number;
+  httpCacheBytes: number;
+  totalBytes: number;
+}
+
+interface DesktopWindow {
+  state(): Promise<{ maximized: boolean; fullscreen: boolean; mini?: boolean }>;
+  setFullScreen(on: boolean): Promise<boolean>;
+  setMini?(on: boolean, alwaysOnTop?: boolean): Promise<boolean>;
+  onStateChange?(callback: (state: { maximized: boolean; fullscreen: boolean; mini?: boolean }) => void): () => void;
+}
+
+export type ThumbarAction = 'toggleShuffle' | 'previous' | 'togglePlay' | 'next' | 'cycleRepeat' | 'stop';
 
 export interface ThumbarState {
   hasTrack: boolean;
@@ -55,9 +119,26 @@ interface DesktopApi {
   };
   downloads?: {
     /** Saves into Music/BitChord/downloads; the full path, or null when refused. */
-    save(name: string, extension: string, bytes: Uint8Array): Promise<string | null>;
+    save(name: string, extension: string, bytes: Uint8Array, meta?: DownloadMetaInput): Promise<string | null>;
+    list?(): Promise<DownloadedTrack[]>;
+    delete?(target: string): Promise<boolean>;
     /** Shows a saved file in the file manager (the folder, given null). */
     reveal(path: string | null): Promise<boolean>;
+  };
+  localMusic?: {
+    folders(): Promise<string[]>;
+    pickFolder(): Promise<{ folders: string[]; added: string | null }>;
+    removeFolder(folder: string): Promise<string[]>;
+    tracks(): Promise<LocalTrack[]>;
+    scan(): Promise<LocalTrack[]>;
+  };
+  network?: {
+    getProxy(): Promise<ProxySettings>;
+    setProxy(settings: ProxySettings): Promise<ProxySettings>;
+  };
+  storage?: {
+    stats(): Promise<StorageBreakdown>;
+    clearCache(): Promise<StorageBreakdown>;
   };
   config?: {
     get(): Promise<Record<string, unknown>>;

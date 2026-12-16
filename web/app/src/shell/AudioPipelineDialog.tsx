@@ -1,9 +1,11 @@
-import { AudioLines, Cpu, FileText, SlidersHorizontal, Volume2 } from 'lucide-react';
+import { AudioLines, Cpu, FileText, Sliders, SlidersHorizontal, Volume2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router';
 import { useUpgrades } from '@/addons/upgrade';
 import { config } from '@/config';
 import { desktop } from '@/desktop';
+import { useAudioDsp } from '@/playback/audioDsp';
 import { getAudioPipelineRuntime, usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 import { buildAudioPipeline, calculateStageActivation, type PipelineStageId } from './audioPipeline';
@@ -212,6 +214,7 @@ function drawSignalCanvas(
 
 function AudioPipelineModal() {
   const close = () => useUi.getState().setAudioPipelineOpen(false);
+  const navigate = useNavigate();
   const pushModalDepth = useUi((s) => s.pushModalDepth);
   const popModalDepth = useUi((s) => s.popModalDepth);
 
@@ -223,6 +226,12 @@ function AudioPipelineModal() {
   const automix = usePlayer((s) => s.automix);
   const automixBars = usePlayer((s) => s.automixBars);
   const mixing = usePlayer((s) => s.mixing);
+  const dspEqualizer = useAudioDsp((s) => s.equalizer);
+  const dspBalance = useAudioDsp((s) => s.balance);
+  const dspSpeed = useAudioDsp((s) => s.speed);
+  const dspLoudnessNorm = useAudioDsp((s) => s.loudnessNorm);
+  const dspSkipSilence = useAudioDsp((s) => s.skipSilence);
+  const dspOutputDeviceId = useAudioDsp((s) => s.outputDeviceId);
   const upgrading = useUpgrades((s) => !!nowPlaying && s.upgrading.includes(nowPlaying.videoId));
 
   const [runtime, setRuntime] = useState(() => getAudioPipelineRuntime());
@@ -249,7 +258,8 @@ function AudioPipelineModal() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
-  const outputDeviceLabel = useOutputDeviceLabel(true, runtime.sinkId);
+  const effectiveSinkId = dspOutputDeviceId !== 'default' ? dspOutputDeviceId : runtime.sinkId;
+  const outputDeviceLabel = useOutputDeviceLabel(true, effectiveSinkId);
 
   const model = useMemo(
     () =>
@@ -266,8 +276,16 @@ function AudioPipelineModal() {
         outputDeviceLabel,
         platform: desktop?.platform ?? null,
         isDesktop: config.desktop,
+        dsp: {
+          equalizer: dspEqualizer,
+          balance: dspBalance,
+          speed: dspSpeed,
+          loudnessNorm: dspLoudnessNorm,
+          skipSilence: dspSkipSilence,
+          outputDeviceId: dspOutputDeviceId,
+        },
       }),
-    [nowPlaying, upgrading, runtime, volume, muted, crossfadeSec, automix, automixBars, mixing, outputDeviceLabel],
+    [nowPlaying, upgrading, runtime, volume, muted, crossfadeSec, automix, automixBars, mixing, outputDeviceLabel, dspEqualizer, dspBalance, dspSpeed, dspLoudnessNorm, dspSkipSilence, dspOutputDeviceId],
   );
 
   // Refs for measuring the 5 stage icon centers and driving canvas + label activation without React re-renders.
@@ -586,14 +604,28 @@ function AudioPipelineModal() {
         </div>
 
         <div className="h-px bg-white/16" />
-        <button
-          type="button"
-          onClick={close}
-          autoFocus
-          className="w-full cursor-pointer py-3.5 text-[16px] leading-[22px] font-semibold text-white transition-colors hover:bg-white/8 focus-visible:bg-white/10 focus-visible:outline-none active:bg-white/12"
-        >
-          Done
-        </button>
+        <div className="grid grid-cols-2 divide-x divide-white/16">
+          <button
+            type="button"
+            onClick={() => {
+              close();
+              useUi.getState().setFullScreen(false);
+              navigate('/settings/equalizer');
+            }}
+            className="flex w-full cursor-pointer items-center justify-center gap-2 py-3.5 text-[15px] leading-[22px] font-medium text-white/90 transition-colors hover:bg-white/8 focus-visible:bg-white/10 focus-visible:outline-none active:bg-white/12"
+          >
+            <Sliders size={16} />
+            <span>Equalizer</span>
+          </button>
+          <button
+            type="button"
+            onClick={close}
+            autoFocus
+            className="w-full cursor-pointer py-3.5 text-[16px] leading-[22px] font-semibold text-white transition-colors hover:bg-white/8 focus-visible:bg-white/10 focus-visible:outline-none active:bg-white/12"
+          >
+            Done
+          </button>
+        </div>
       </div>
     </div>,
     document.body,
