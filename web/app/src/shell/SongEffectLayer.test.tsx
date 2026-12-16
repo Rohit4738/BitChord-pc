@@ -31,6 +31,7 @@ beforeEach(() => {
           moveTo: () => {},
           lineTo: () => {},
           quadraticCurveTo: () => {},
+          bezierCurveTo: () => {},
           arc: () => {},
           ellipse: () => {},
           stroke: () => {},
@@ -46,7 +47,9 @@ beforeEach(() => {
           set strokeStyle(_: unknown) {},
           set lineWidth(_: unknown) {},
           set lineCap(_: unknown) {},
+          set lineJoin(_: unknown) {},
           set lineDashOffset(_: unknown) {},
+          set globalCompositeOperation(_: unknown) {},
         }
       : null) as never);
   host = document.createElement('div');

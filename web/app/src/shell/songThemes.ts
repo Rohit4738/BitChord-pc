@@ -56,12 +56,12 @@ const rgb = (r: number, g: number, b: number): Vec3 => [r / 255, g / 255, b / 25
 export const SONG_THEME_SPECS: Record<SongThemePresetId, SongThemeSpec> = {
   vice_hurricane: {
     id: 'vice_hurricane',
-    label: 'Vice Hurricane',
-    tagline: 'Neon palm horizon, raindrops & storm vortex at climax',
-    palette: { deep: rgb(22, 6, 34), prim: rgb(255, 36, 146), acc: rgb(255, 162, 64) },
+    label: 'Vice Cosmos',
+    tagline: 'Obsidian purple cosmos, dense starfield & hyperspace time-warp at Best Part',
+    palette: { deep: rgb(4, 2, 10), prim: rgb(148, 56, 255), acc: rgb(216, 98, 255) },
     artBlend: 0.25,
     baseSpeed: 1.35,
-    climaxSpeed: 3.4,
+    climaxSpeed: 3.6,
     defaultLyricStyle: 'popup',
     defaultPlacement: 'bottom',
   },
@@ -248,7 +248,7 @@ const CURATED_SONG_RULES: readonly CuratedRule[] = [
     theme: 'vice_hurricane',
     label: 'GTAVI · Flower In A Hurricane',
     title: /\b(flower in a hurricane|gtavi|gta\s*vi|vice city|miami vice)\b/i,
-    palette: { deep: rgb(26, 4, 34), prim: rgb(255, 34, 148), acc: rgb(255, 168, 56) },
+    palette: { deep: rgb(4, 2, 10), prim: rgb(148, 56, 255), acc: rgb(222, 96, 255) },
   },
   {
     theme: 'vice_hurricane',

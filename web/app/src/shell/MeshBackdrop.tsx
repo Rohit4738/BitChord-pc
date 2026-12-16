@@ -19,6 +19,30 @@ const FRAME_MS = 1000 / 30;
 const FADE_MS = 1400;
 const MAX_BACKING_DIM = 720;
 
+const BLACK_SPACE_TRIO: BackdropTrio = {
+  deep: [0.008, 0.006, 0.02],
+  prim: [0.22, 0.07, 0.42],
+  acc: [0.46, 0.14, 0.68],
+};
+
+function backdropTrioForTheme(
+  trio: BackdropTrio,
+  spec: SongThemeSpec | null,
+  overridePalette?: SongThemePalette,
+): BackdropTrio {
+  if (!spec) return trio;
+  if (spec.id === 'vice_hurricane') {
+    const resolved = resolveThemeColors(spec, trio, overridePalette);
+    // Keep Vice cosmos pitch-black with deep Vice purple / cover-art nebula hints.
+    return {
+      deep: BLACK_SPACE_TRIO.deep,
+      prim: mixVec3(BLACK_SPACE_TRIO.prim, resolved.prim, 0.35),
+      acc: mixVec3(BLACK_SPACE_TRIO.acc, resolved.acc, 0.4),
+    };
+  }
+  return resolveThemeColors(spec, trio, overridePalette);
+}
+
 /** Static multi-stop CSS gradient matching the Apple TV trio while the pill expands. */
 function cssBaseGradient(trio: BackdropTrio): string {
   return [
@@ -424,8 +448,8 @@ export function MeshBackdrop({
       }
       const spec = themeSpecRef.current;
       const ov = overrideRef.current;
-      const drawA = spec ? resolveThemeColors(spec, s.trioA, ov) : s.trioA;
-      const drawB = spec ? resolveThemeColors(spec, s.trioB, ov) : s.trioB;
+      const drawA = backdropTrioForTheme(s.trioA, spec, ov);
+      const drawB = backdropTrioForTheme(s.trioB, spec, ov);
       const climax = climaxRef?.current ?? 0;
       const energy = energyRef?.current ?? 0;
       const boost = Math.min(1, climax * 0.85 + energy * 0.3);
@@ -514,7 +538,7 @@ export function MeshBackdrop({
     );
   }
 
-  const effectiveTrio = themeSpec ? resolveThemeColors(themeSpec, trio, themeOverridePalette) : trio;
+  const effectiveTrio = backdropTrioForTheme(trio, themeSpec, themeOverridePalette);
 
   return (
     <div
