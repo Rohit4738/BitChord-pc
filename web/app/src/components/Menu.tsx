@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { getReducedMotion } from '@/shell/reducedMotion';
 
 export type MenuPlacement = 'above-start' | 'above-end' | 'below-start' | 'below-end';
 
@@ -77,7 +78,7 @@ export function Menu({
 
       const el = panel.current;
       const inner = content.current;
-      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const reducedMotion = getReducedMotion();
       if (!el || reducedMotion) {
         anchor.style.opacity = '';
         onClose();
@@ -132,7 +133,7 @@ export function Menu({
     const inner = content.current;
     if (!el) return;
 
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reducedMotion = getReducedMotion();
     const prevAnchorTransition = anchor.style.transition;
 
     anchor.style.transition = 'none';

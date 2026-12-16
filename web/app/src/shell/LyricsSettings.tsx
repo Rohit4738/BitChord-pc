@@ -8,6 +8,7 @@ import { LYRIC_EXTENSION_ORIGINS as EXTENSION_ORIGINS } from '@/lyrics/http';
 import { useLyricsSettings } from '@/lyrics/settings';
 import { sourceById } from '@/lyrics/sources';
 import { useUi } from '@/state/ui';
+import { getReducedMotion } from './reducedMotion';
 
 const section = 'mx-1 mt-5 mb-1.5 type-subhead-emphasized uppercase tracking-[0.06em] text-secondary';
 const note = 'mx-1 mb-2.5 type-callout text-secondary';
@@ -38,7 +39,7 @@ export function LyricsSettings({ onClose }: { onClose: () => void }) {
 
     const backdrop = backdropRef.current;
     const card = cardRef.current;
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reducedMotion = getReducedMotion();
     if (!backdrop || !card || reducedMotion) {
       onClose();
       return;
@@ -66,7 +67,7 @@ export function LyricsSettings({ onClose }: { onClose: () => void }) {
     const backdrop = backdropRef.current;
     const card = cardRef.current;
     if (!backdrop || !card) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (getReducedMotion()) return;
 
     backdrop.style.transition = 'none';
     backdrop.style.opacity = '0';

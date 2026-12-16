@@ -34,6 +34,7 @@ import { LyricsPanel, preloadLyricFont } from './LyricsPanel';
 import { MeshBackdrop } from './MeshBackdrop';
 import { albumPageFor } from './nowPlayingLinks';
 import { SONG_THEME_LIST, resolveLyricPlacement, resolveLyricStyle, resolveSongTheme } from './songThemes';
+import { getReducedMotion } from './reducedMotion';
 import { UpNext } from './UpNext';
 import { MixWindowHighlight, NerdStats } from './NerdStats';
 import { QualityBadge } from './QualityBadge';
@@ -419,7 +420,7 @@ export function FullScreenPlayer() {
       animsRef.current = [];
     };
 
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reducedMotion = getReducedMotion();
 
     const launchOpen = (fromClip: string, fromArt: string | null, fromOpacity = 1) => {
       hasOpenedRef.current = true;
@@ -595,7 +596,7 @@ export function FullScreenPlayer() {
       settledPlayerLeftRef.current = !video && el ? el.getBoundingClientRect().left : null;
       return;
     }
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (getReducedMotion()) {
       settledPlayerLeftRef.current = el.getBoundingClientRect().left;
       return;
     }

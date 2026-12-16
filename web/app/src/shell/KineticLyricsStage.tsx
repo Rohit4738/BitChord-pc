@@ -86,17 +86,17 @@ function renderLineTokens(
 function entryAnimationStyle(mode: KineticMode, index: number): React.CSSProperties {
   switch (mode) {
     case 'popup':
-      return { animation: 'bc-lyric-pop 0.25s cubic-bezier(0.22, 1.25, 0.36, 1) both' };
+      return { animation: 'bc-lyric-pop 0.21s cubic-bezier(0.22, 1.28, 0.36, 1) both' };
     case 'kinetic':
       return {
-        animation: `${index % 2 === 0 ? 'bc-lyric-kinetic-l' : 'bc-lyric-kinetic-r'} 0.27s cubic-bezier(0.2, 0.95, 0.25, 1) both`,
+        animation: `${index % 2 === 0 ? 'bc-lyric-kinetic-l' : 'bc-lyric-kinetic-r'} 0.25s cubic-bezier(0.2, 0.95, 0.25, 1) both`,
       };
     case 'glitch':
-      return { animation: 'bc-lyric-glitch 0.25s cubic-bezier(0.2, 0.9, 0.3, 1) both' };
+      return { animation: 'bc-lyric-glitch 0.23s cubic-bezier(0.2, 0.9, 0.3, 1) both' };
     case 'spotlight':
-      return { animation: 'bc-lyric-spotlight 0.27s cubic-bezier(0.22, 1, 0.36, 1) both' };
+      return { animation: 'bc-lyric-spotlight 0.24s cubic-bezier(0.22, 1, 0.36, 1) both' };
     case 'typewriter':
-      return { animation: 'bc-lyric-typewriter 0.22s ease-out both' };
+      return { animation: 'bc-lyric-typewriter 0.19s ease-out both' };
   }
 }
 
@@ -287,7 +287,7 @@ export function KineticLyricsStage({
           onClick={() => usePlayer.getState().seek(active.timeMs / 1000)}
           className={`group max-w-[min(860px,94%)] cursor-pointer rounded-[22px] font-bold tracking-[-0.02em] will-change-[transform,opacity] transition-transform duration-200 ${
             mode === 'popup'
-              ? 'bg-white/[0.045] px-7 py-3.5 shadow-[0_6px_22px_rgba(0,0,0,0.16)] ring-1 ring-white/[0.08] [backdrop-filter:blur(8px)_saturate(1.12)]'
+              ? 'bg-white/[0.05] px-7 py-3.5 shadow-[0_6px_22px_rgba(0,0,0,0.14)] ring-1 ring-white/[0.08]'
               : mode === 'kinetic'
                 ? 'px-3 py-1 drop-shadow-[0_8px_28px_rgba(0,0,0,0.5)]'
                 : 'px-2 py-1 drop-shadow-[0_6px_24px_rgba(0,0,0,0.44)]'
@@ -307,8 +307,8 @@ export function KineticLyricsStage({
         </button>
       ) : (
         <div
-          style={{ animation: 'bc-stage-enter 0.26s var(--spring-soft) both' }}
-          className="flex items-center gap-2 rounded-pill bg-white/[0.045] px-4 py-2 type-title-3 text-white/70 ring-1 ring-white/[0.07] [backdrop-filter:blur(8px)]"
+          style={{ animation: 'bc-stage-enter 0.24s var(--spring-soft) both' }}
+          className="flex items-center gap-2 rounded-pill bg-white/[0.05] px-4 py-2 type-title-3 text-white/70 ring-1 ring-white/[0.07]"
         >
           <span className="size-2 animate-pulse rounded-full bg-white/80" />
           <span>{frame.nextLine ? 'Instrumental…' : 'Listening…'}</span>

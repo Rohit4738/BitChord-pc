@@ -18,6 +18,8 @@
  * synchronously first, so there is no flash of the end state.
  */
 
+import { getReducedMotion } from './reducedMotion';
+
 const OPEN_MS = 480;
 // Same as open: the close should feel like the open played in reverse.
 const CLOSE_MS = 480;
@@ -116,7 +118,7 @@ export function startFullScreenTransition({
   previous,
   onFinish,
 }: TransitionParams): TransitionHandle {
-  const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduced = getReducedMotion();
   const miniArtEl = document.querySelector<HTMLElement>('[data-mini-art]');
   const miniInfoEl = document.querySelector<HTMLElement>('[data-mini-info]');
   const miniTransportEl = document.querySelector<HTMLElement>('[data-mini-transport]');

@@ -15,6 +15,7 @@ import { useLyricsSettings } from '@/lyrics/settings';
 import { AppleMusicToggles, LyricSourcesAccess, Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
 import { useUi, type FullScreenTheme, type ThemePreference } from '@/state/ui';
+import { setReducedMotion, useReducedMotion } from '@/shell/reducedMotion';
 
 const LyricsSettings = lazy(() => import('@/shell/LyricsSettings').then((m) => ({ default: m.LyricsSettings })));
 
@@ -193,6 +194,7 @@ export default function AppearanceSettingsPage() {
   const motionQuality = useAppleSettings((s) => s.motionQuality);
   const setMotionQuality = useAppleSettings((s) => s.setMotionQuality);
   const { preferSyllables, setPreferSyllables } = useLyricsSettings();
+  const reducedMotion = useReducedMotion();
 
   return (
     <div className={settingsUi.centered}>
@@ -259,6 +261,16 @@ export default function AppearanceSettingsPage() {
             </span>
             <ChevronRight size={16} className={settingsUi.chevron} />
           </button>
+        </section>
+
+        <section className={`${settingsUi.group} mt-3`}>
+          <Toggle
+            label="Reduce Motion"
+            detail="Disable background theme loops, spring transitions, and kinetic lyric motion."
+            icon={<Gauge size={18} />}
+            checked={reducedMotion}
+            onChange={setReducedMotion}
+          />
         </section>
 
         <section className={`${settingsUi.group} mt-3`}>

@@ -1,26 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
-import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { useSpotifySignedIn } from '@/extension/useSpotifyAuth';
+import { useReducedMotion } from '@/shell/reducedMotion';
 import { usePlayer } from '@/state/player';
 import { fetchCanvas } from './api';
+
+export { useReducedMotion };
 
 /** Spotify settings kept by this page: whether to show Canvas at all. */
 export const useSpotifySettings = create<{ canvas: boolean; setCanvas: (on: boolean) => void }>()(
   persist((set) => ({ canvas: true, setCanvas: (canvas) => set({ canvas }) }), { name: 'bitchord:spotify', version: 1 }),
 );
-
-const reducedMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
-export function useReducedMotion(): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      reducedMotion?.addEventListener('change', onChange);
-      return () => reducedMotion?.removeEventListener('change', onChange);
-    },
-    () => reducedMotion?.matches ?? false,
-  );
-}
 
 /** Save-Data, or a cellular link where the browser says so (Network Information API, Chromium only). */
 export function metered(): boolean {

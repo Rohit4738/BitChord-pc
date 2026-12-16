@@ -14,6 +14,7 @@
 
 /* Tailwind's hover: is (hover: hover)-gated; the design's hovers aren't. */
 @custom-variant hover (&:hover);
+@custom-variant motion-reduce (&:where([data-reduced-motion='true'] *, [data-reduced-motion='true']));
 
 @theme {
   /* The design is measured in px (web/docs/apple-music-dom.md): p-4 is 16px at any root font size. */
@@ -37,7 +38,7 @@
 
   --animate-*: initial;
   --animate-menu-in: menu-in 0.16s var(--spring-soft);
-  --animate-slide-in: slide-in var(--duration-panel) var(--ease-out-panel) forwards;
+  --animate-slide-in: slide-in 0.24s var(--spring-soft) forwards;
   --animate-fade: fade 0.16s ease-out;
   --animate-zoom: zoom 0.24s var(--spring-soft);
   --animate-fade-in: fade-in 0.4s ease;
@@ -799,14 +800,12 @@
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
-      animation-duration: 0.01ms !important;
-      animation-iteration-count: 1 !important;
-      scroll-behavior: auto !important;
-      transition-duration: 0.01ms !important;
-    }
+  :root[data-reduced-motion='true'] *,
+  :root[data-reduced-motion='true'] *::before,
+  :root[data-reduced-motion='true'] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
   }
 }

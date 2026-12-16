@@ -5,6 +5,7 @@ import {
   type LyricPlacement,
   type SongThemeSelection,
 } from '@/shell/songThemes';
+import { getReducedMotion } from '@/shell/reducedMotion';
 
 export type SidePanel = 'up-next' | 'lyrics' | null;
 export type FullScreenPanel = 'lyrics' | 'queue' | null;
@@ -158,7 +159,7 @@ function applyTheme(pref: ThemePreference, animate: boolean) {
   const commit = () => {
     document.documentElement.dataset.theme = resolved;
   };
-  if (animate && typeof document.startViewTransition === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (animate && typeof document.startViewTransition === 'function' && !getReducedMotion()) {
     document.startViewTransition(commit);
   } else {
     commit();
