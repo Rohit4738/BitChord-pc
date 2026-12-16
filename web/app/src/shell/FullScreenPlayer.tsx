@@ -111,13 +111,15 @@ function useWindowFullScreen(open: boolean): { maximized: boolean; fullscreen: b
   return { maximized, fullscreen, toggle };
 }
 
-/** The seek line under the track's names: thicker on hover, with the times and optional Best Part markers. */
+// Best Part highlight segments inside FullScreen Scrubber
 function Scrubber({
   paused = false,
   bestPartWindows = [],
+  bestPartActive = false,
 }: {
   paused?: boolean;
   bestPartWindows?: readonly BestPartWindow[];
+  bestPartActive?: boolean;
 }) {
   const { bar, elapsed, remaining, mixLabel, dragging, handlers } = useScrubber(paused);
   const durationMs = usePlayer((s) =>
@@ -128,7 +130,7 @@ function Scrubber({
       {/* A taller hit area than the line it carries. */}
       <div className="group/hit flex h-4 cursor-pointer touch-none items-center" {...handlers}>
         <div
-          className="relative h-1 flex-1 overflow-hidden rounded-pill bg-quaternary transition-[height] duration-120 ease-in group-hover/hit:h-2 group-data-dragging/scrub:h-2"
+          className="relative h-1 flex-1 overflow-hidden rounded-pill bg-quaternary transition-[height] duration-150 ease-[var(--spring-soft)] group-hover/hit:h-2 group-data-dragging/scrub:h-2"
           aria-hidden="true"
         >
           {durationMs > 0 &&
@@ -138,7 +140,9 @@ function Scrubber({
               return (
                 <span
                   key={idx}
-                  className="pointer-events-none absolute inset-y-0 rounded-pill bg-white/40"
+                  className={`pointer-events-none absolute inset-y-0 rounded-pill transition-[background-color,box-shadow] duration-300 ${
+                    bestPartActive ? 'bg-white/62 shadow-[0_0_8px_rgba(255,255,255,0.45)]' : 'bg-white/36'
+                  }`}
                   style={{ left: `${leftPct.toFixed(2)}%`, width: `${widthPct.toFixed(2)}%` }}
                 />
               );
@@ -833,11 +837,11 @@ export function FullScreenPlayer() {
       : '';
   const glassy = fullScreenTheme === 'glassy' && !theater;
   const chromeStyle = glassy
-    ? 'grid size-8 place-items-center rounded-full bg-white/10 text-secondary ring-1 ring-white/18 [backdrop-filter:blur(18px)_saturate(1.5)] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] transition-[background-color,color] duration-100 ease-in hover:bg-white/18 hover:text-primary'
+    ? 'grid size-8 place-items-center rounded-full bg-white/8 text-secondary ring-1 ring-white/14 [backdrop-filter:blur(10px)_saturate(1.25)] shadow-[inset_0_0.5px_0_rgba(255,255,255,0.18)] transition-[background-color,color,transform] duration-150 hover:bg-white/16 hover:text-primary active:scale-92'
     : chromeButton;
   const actionPillStyle = glassy
-    ? 'grid size-8 flex-none place-items-center rounded-full bg-white/12 text-primary ring-1 ring-white/20 [backdrop-filter:blur(18px)_saturate(1.5)] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] hover:bg-white/20'
-    : 'grid size-8 flex-none place-items-center rounded-full bg-quinary text-primary hover:bg-quaternary';
+    ? 'grid size-8 flex-none place-items-center rounded-full bg-white/10 text-primary ring-1 ring-white/15 [backdrop-filter:blur(10px)_saturate(1.25)] shadow-[inset_0_0.5px_0_rgba(255,255,255,0.18)] transition-[background-color,transform] duration-150 hover:bg-white/18 active:scale-92'
+    : 'grid size-8 flex-none place-items-center rounded-full bg-quinary text-primary transition-[background-color,transform] duration-150 hover:bg-quaternary active:scale-92';
   const corner = `absolute z-3 ${chromeStyle} transition-[background-color,color,opacity,right] duration-300 ease-panel${hidden}`;
   const showWindowFullScreen =
     !(windowMaximized && !windowFullScreen) && (Boolean(desktop?.window) || document.fullscreenEnabled);
@@ -948,7 +952,9 @@ export function FullScreenPlayer() {
         <div className="flex h-full flex-col items-center justify-between px-6 pt-16 pb-26 [@media(max-height:740px)]:pt-12 [@media(max-height:740px)]:pb-24">
           {/* Sleek top pill showing current song + active peak theme when pointer moves */}
           <div
-            className={`liquid-glass flex max-w-[min(560px,78vw)] flex-none items-center gap-2.5 rounded-pill px-2.5 py-1.5 pr-4 transition-opacity duration-300${hidden}`}
+            className={`lyrics-glass flex max-w-[min(560px,78vw)] flex-none items-center gap-2.5 rounded-pill px-2.5 py-1.5 pr-4 transition-[opacity,transform] duration-300 ease-[var(--spring-soft)]${
+              hidden ? ' pointer-events-none opacity-0 -translate-y-2' : ' translate-y-0'
+            }`}
           >
             {nowPlaying.artworkUrl && (
               <img
@@ -963,8 +969,8 @@ export function FullScreenPlayer() {
             </div>
             {songTheme && (
               <span
-                className={`hidden items-center gap-1 rounded-pill px-2 py-0.5 type-[600_11px/14px] sm:inline-flex ${
-                  bestPartActive ? 'bg-white/25 text-white' : 'bg-white/10 text-secondary'
+                className={`hidden items-center gap-1 rounded-pill px-2 py-0.5 type-[600_11px/14px] transition-[background-color,color,box-shadow] duration-300 sm:inline-flex ${
+                  bestPartActive ? 'bg-white/22 text-white shadow-[0_0_12px_rgba(255,255,255,0.22)]' : 'bg-white/8 text-secondary'
                 }`}
               >
                 <span
@@ -997,9 +1003,11 @@ export function FullScreenPlayer() {
           {/* Floating bottom control dock that auto-fades cleanly on idle */}
           <div
             data-fs-controls
-            className={`liquid-glass flex w-[min(560px,84vw)] flex-none flex-col gap-1.5 rounded-[20px] px-4 py-2.5 transition-opacity duration-300${hidden}`}
+            className={`lyrics-glass flex w-[min(560px,84vw)] flex-none flex-col gap-1.5 rounded-[20px] px-4 py-2.5 transition-[opacity,transform] duration-300 ease-[var(--spring-soft)]${
+              hidden ? ' pointer-events-none opacity-0 translate-y-2' : ' translate-y-0'
+            }`}
           >
-            <Scrubber paused={isClosing} bestPartWindows={bestPartWindows} />
+            <Scrubber paused={isClosing} bestPartWindows={bestPartWindows} bestPartActive={bestPartActive} />
             <div className="flex items-center justify-between gap-2">
               <FavoriteButton videoId={nowPlaying.videoId} className={actionPillStyle} size={17} />
               <div className="w-[min(100%,290px)]">
@@ -1015,8 +1023,12 @@ export function FullScreenPlayer() {
         </div>
       ) : lowerThirdMode ? (
         <div className="flex h-full flex-col items-center justify-between px-6 pt-12 pb-18 [@media(max-height:740px)]:pt-9 [@media(max-height:740px)]:pb-15">
-          <div className="flex flex-none flex-col items-center gap-2.5 [@media(max-height:740px)]:gap-1.5">
-            <div className="relative aspect-square w-[clamp(120px,18vw,230px)] overflow-hidden rounded-[12px] shadow-[0_14px_40px_rgba(0,0,0,0.48)] [@media(max-height:740px)]:w-28 [@media(max-height:560px)]:hidden">
+          <div className="flex flex-none animate-[bc-stage-enter_0.28s_var(--spring-soft)_both] flex-col items-center gap-2.5 [@media(max-height:740px)]:gap-1.5">
+            <div
+              className={`relative aspect-square w-[clamp(120px,18vw,230px)] overflow-hidden rounded-[12px] shadow-[0_14px_40px_rgba(0,0,0,0.48)] transition-transform duration-400 ease-[var(--spring-hero)] [@media(max-height:740px)]:w-28 [@media(max-height:560px)]:hidden${
+                playing ? '' : ' scale-94'
+              }`}
+            >
               {nowPlaying.artworkUrl && (
                 <img
                   src={highestArtwork(nowPlaying.artworkUrl)}
@@ -1032,9 +1044,11 @@ export function FullScreenPlayer() {
             </div>
             <div
               data-fs-controls
-              className={`liquid-glass flex w-[min(460px,82vw)] flex-col gap-1 rounded-[18px] px-4 py-2 transition-opacity duration-300${hidden}`}
+              className={`lyrics-glass flex w-[min(460px,82vw)] flex-col gap-1 rounded-[18px] px-4 py-2 transition-[opacity,transform] duration-300 ease-[var(--spring-soft)]${
+                hidden ? ' pointer-events-none opacity-0 translate-y-2' : ' translate-y-0'
+              }`}
             >
-              <Scrubber paused={isClosing} bestPartWindows={bestPartWindows} />
+              <Scrubber paused={isClosing} bestPartWindows={bestPartWindows} bestPartActive={bestPartActive} />
               <div className="flex items-center justify-between gap-2">
                 <FavoriteButton videoId={nowPlaying.videoId} className={actionPillStyle} size={16} />
                 <div className="w-[min(100%,260px)]">
@@ -1202,7 +1216,7 @@ export function FullScreenPlayer() {
           </div>
 
             <div className="mt-3.5">
-              <Scrubber paused={isClosing} bestPartWindows={bestPartWindows} />
+              <Scrubber paused={isClosing} bestPartWindows={bestPartWindows} bestPartActive={bestPartActive} />
             </div>
             <div className="mx-auto mt-[clamp(8px,1.6vh,16px)] w-[min(100%,315px)]">
               <Transport />
@@ -1247,7 +1261,7 @@ export function FullScreenPlayer() {
       {videoLyricsOpen && settled && (
         <aside
           data-fs-column
-          className="absolute inset-y-0 right-0 z-2 flex w-[340px] animate-slide-in flex-col border-l border-white/14 bg-[#121216]/60 shadow-[-12px_0_40px_rgba(0,0,0,0.45)] [backdrop-filter:saturate(2)_blur(28px)] will-change-transform [contain:layout_style] max-sm:w-full"
+          className="absolute inset-y-0 right-0 z-2 flex w-[340px] animate-slide-in flex-col border-l border-white/[0.08] bg-[#101014]/38 shadow-[-8px_0_28px_rgba(0,0,0,0.28)] [backdrop-filter:saturate(1.25)_blur(14px)] will-change-transform [contain:layout_style] max-sm:w-full"
           aria-label="Lyrics"
         >
           <LyricsPanel variant="panel" darkSurface deferMs={0} paused={isClosing} noBlur={!blurReady || isClosing} />
@@ -1270,7 +1284,7 @@ export function FullScreenPlayer() {
         {showLyrics && !video && !showQueue && (
           <>
             <button
-              className="inline-flex h-8 items-center gap-1.5 rounded-pill bg-white/10 px-2.5 type-callout-emphasized text-secondary ring-1 ring-white/15 transition-[background-color,color] duration-100 hover:bg-white/18 hover:text-primary"
+              className="inline-flex h-8 items-center gap-1.5 rounded-pill bg-white/[0.07] px-2.5 type-callout-emphasized text-secondary ring-1 ring-white/[0.1] transition-[background-color,color,transform] duration-150 hover:bg-white/14 hover:text-primary active:scale-95"
               aria-haspopup="menu"
               aria-label="Lyrics style and position"
               title="Customize lyric animation effect & screen placement"
@@ -1359,10 +1373,10 @@ export function FullScreenPlayer() {
         {!theater && (
           <>
             <button
-              className={`inline-flex h-8 items-center gap-1.5 rounded-pill px-2.5 type-callout-emphasized transition-[background-color,color] duration-100 ${
+              className={`inline-flex h-8 items-center gap-1.5 rounded-pill px-2.5 type-callout-emphasized transition-[background-color,color,transform,box-shadow] duration-200 active:scale-95 ${
                 bestPartActive
-                  ? 'bg-white/24 text-white ring-1 ring-white/30'
-                  : 'bg-white/8 text-secondary hover:bg-white/15 hover:text-primary'
+                  ? 'bg-white/22 text-white ring-1 ring-white/28 shadow-[0_0_14px_rgba(255,255,255,0.22)]'
+                  : 'bg-white/[0.07] text-secondary hover:bg-white/14 hover:text-primary'
               }`}
               aria-haspopup="menu"
               aria-label="Visual theme and Best Part effects"

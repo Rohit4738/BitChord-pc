@@ -67,7 +67,7 @@ void main() {
 
   // ONE single slow, sweeping, heavily blurred curved line arching across the frame.
   vec2 rp = rotVec(uRot, p);
-  float curve = 0.16 * sin(rp.x * 1.85 + t * 0.055) + 0.06 * cos(rp.x * 1.1 - t * 0.038);
+  float curve = 0.18 * sin(rp.x * 1.85 + t * 0.24) + 0.07 * cos(rp.x * 1.1 - t * 0.17);
   float dist = rp.y - curve;
 
   // Wide atmospheric halo + velvety blurred ribbon spine (never sharp, never repeats).
@@ -164,26 +164,32 @@ function webglRenderer(canvas: HTMLCanvasElement): ShaderRenderer | null {
       const prim = mixK > 0.001 ? mixVec3(trioA.prim, trioB.prim, mixK) : trioA.prim;
       const acc = mixK > 0.001 ? mixVec3(trioA.acc, trioB.acc, mixK) : trioA.acc;
 
-      // Glacial Apple TV-like drift smoothly accelerates during Best Part climax windows.
-      const angle = -0.26 + (0.14 + energyBoost * 0.16) * Math.sin(seconds * (0.022 + energyBoost * 0.06));
-      const amp = 1 + energyBoost * 0.25;
+      // Living Apple TV-style fluid color drift that accelerates during Best Part climax windows.
+      const motion = seconds * (0.24 + energyBoost * 0.45);
+      const angle = -0.24 + (0.22 + energyBoost * 0.18) * Math.sin(motion * 0.72);
+      const amp = 1 + energyBoost * 0.35;
 
       gl.uniform2f(uRes, width, height);
-      gl.uniform1f(uTime, seconds * (1 + energyBoost * 2.2));
+      gl.uniform1f(uTime, seconds * (1.8 + energyBoost * 3.0));
       gl.uniform3f(uDeep, deep[0], deep[1], deep[2]);
       gl.uniform3f(
         uPrim,
-        Math.min(1, prim[0] * (1 + energyBoost * 0.16)),
-        Math.min(1, prim[1] * (1 + energyBoost * 0.16)),
-        Math.min(1, prim[2] * (1 + energyBoost * 0.16)),
+        Math.min(1, prim[0] * (1 + energyBoost * 0.2)),
+        Math.min(1, prim[1] * (1 + energyBoost * 0.2)),
+        Math.min(1, prim[2] * (1 + energyBoost * 0.2)),
       );
-      gl.uniform3f(uAcc, acc[0], acc[1], acc[2]);
+      gl.uniform3f(
+        uAcc,
+        Math.min(1, acc[0] * (1 + energyBoost * 0.14)),
+        Math.min(1, acc[1] * (1 + energyBoost * 0.14)),
+        Math.min(1, acc[2] * (1 + energyBoost * 0.14)),
+      );
       gl.uniform4f(
         uOrbit,
-        -0.42 + 0.18 * amp * Math.sin(seconds * 0.024),
-        -0.18 + 0.14 * amp * Math.cos(seconds * 0.019),
-        0.44 + 0.16 * amp * Math.cos(seconds * 0.021),
-        0.16 + 0.15 * amp * Math.sin(seconds * 0.017),
+        -0.38 + 0.24 * amp * Math.sin(motion * 0.85),
+        -0.16 + 0.19 * amp * Math.cos(motion * 0.68),
+        0.4 + 0.22 * amp * Math.cos(motion * 0.76),
+        0.15 + 0.2 * amp * Math.sin(motion * 0.62),
       );
       gl.uniform2f(uRot, Math.cos(angle), Math.sin(angle));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -217,8 +223,8 @@ function canvasRenderer(canvas: HTMLCanvasElement): ShaderRenderer | null {
       for (let i = 0; i < count; i++) {
         const col = i % GRID;
         const row = Math.floor(i / GRID);
-        const cx = ((col + 0.5) / GRID + 0.12 * Math.sin(seconds * 0.024 + i)) * sw;
-        const cy = ((row + 0.5) / GRID + 0.12 * Math.cos(seconds * 0.019 + i)) * sh;
+        const cx = ((col + 0.5) / GRID + 0.18 * Math.sin(seconds * 0.24 + i)) * sw;
+        const cy = ((row + 0.5) / GRID + 0.18 * Math.cos(seconds * 0.19 + i)) * sh;
         const tint = (col + row) % 2 === 0 ? prim : acc;
         const gradient = context.createRadialGradient(cx, cy, 0, cx, cy, 0.7 * side);
         gradient.addColorStop(0, rgbCss(tint, 0.85));
@@ -492,7 +498,7 @@ export function MeshBackdrop({
   if (glassy) {
     return (
       <div className="absolute inset-0 -z-1 overflow-hidden bg-[#121212]" aria-hidden="true">
-        <GlassyArtworkBackdrop artworkUrl={artworkUrl} />
+        <GlassyArtworkBackdrop artworkUrl={artworkUrl} playing={playing && !paused} />
         {themeSpec && climaxRef && (
           <SongEffectLayer
             spec={themeSpec}
@@ -539,9 +545,9 @@ export function MeshBackdrop({
 
 /**
  * Blurred full-bleed album artwork backdrop matching Android's FullArtworkBlurBackdrop,
- * crossfading smoothly across track changes beneath the contrast + glass scrim.
+ * crossfading smoothly with a slow ambient drift beneath the contrast scrim.
  */
-function GlassyArtworkBackdrop({ artworkUrl }: { artworkUrl: string | null }) {
+function GlassyArtworkBackdrop({ artworkUrl, playing = true }: { artworkUrl: string | null; playing?: boolean }) {
   const src = artworkUrl ? artworkAtPixels(artworkUrl, 226) : null;
   const [layer, setLayer] = useState<{ current: string | null; prev: string | null; ready: boolean }>(() => ({
     current: src,
@@ -569,11 +575,15 @@ function GlassyArtworkBackdrop({ artworkUrl }: { artworkUrl: string | null }) {
   }, [layer.ready, layer.prev]);
 
   const blurClass =
-    'pointer-events-none absolute -inset-24 size-[calc(100%+12rem)] max-w-none object-cover [filter:blur(52px)_saturate(1.22)]';
+    'pointer-events-none absolute -inset-24 size-[calc(100%+12rem)] max-w-none object-cover [filter:blur(46px)_saturate(1.22)]';
+  const driftStyle: React.CSSProperties = {
+    animation: 'bc-backdrop-drift 22s ease-in-out infinite alternate',
+    animationPlayState: playing ? 'running' : 'paused',
+  };
 
   return (
     <>
-      {layer.prev && <img src={layer.prev} alt="" decoding="async" className={blurClass} />}
+      {layer.prev && <img src={layer.prev} alt="" decoding="async" className={blurClass} style={driftStyle} />}
       {layer.current && (
         <img
           key={layer.current}
@@ -587,6 +597,7 @@ function GlassyArtworkBackdrop({ artworkUrl }: { artworkUrl: string | null }) {
           decoding="async"
           onLoad={() => setLayer((state) => (state.current === src ? { ...state, ready: true } : state))}
           onTransitionEnd={() => setLayer((state) => (state.ready ? { ...state, prev: null } : state))}
+          style={driftStyle}
           className={`${blurClass} transition-opacity duration-300 ease-out ${
             layer.ready ? 'opacity-100' : 'opacity-0'
           }`}

@@ -150,7 +150,10 @@ function ReplayStoryModal({
         </div>
 
         {/* Center slide hero */}
-        <div className="relative z-1 my-auto flex flex-col items-center gap-5 text-center">
+        <div
+          key={slide}
+          className="relative z-1 my-auto flex animate-[bc-stage-enter_0.28s_var(--spring-soft)_both] flex-col items-center gap-5 text-center"
+        >
           {current.art && (
             <img
               src={sizedArtwork(current.art, 400)}

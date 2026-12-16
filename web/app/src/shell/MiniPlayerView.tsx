@@ -48,7 +48,7 @@ export function MiniPlayerView() {
       >
         <button
           type="button"
-          className="inline-flex h-6 items-center gap-1.5 rounded-full bg-white/12 px-2.5 type-caption-1 text-white/90 transition-colors hover:bg-white/22"
+          className="inline-flex h-6 items-center gap-1.5 rounded-full bg-white/12 px-2.5 type-caption-1 text-white/90 transition-[background-color,transform] duration-150 hover:bg-white/22 active:scale-92"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
           onClick={() => void desktop?.window?.setMini?.(false)}
           title="Return to full BitChord window"
@@ -63,10 +63,14 @@ export function MiniPlayerView() {
       </div>
 
       {/* Track + Transport */}
-      <div className="relative z-1 flex min-w-0 flex-1 items-center gap-3 px-3 pb-2">
-        <div className="size-13 shrink-0 overflow-hidden rounded-[8px] bg-white/10 shadow-[0_4px_16px_rgb(0_0_0/0.45)]">
+      <div className="relative z-1 flex min-w-0 flex-1 animate-[bc-stage-enter_0.24s_var(--spring-soft)_both] items-center gap-3 px-3 pb-2">
+        <div
+          className={`size-13 shrink-0 overflow-hidden rounded-[8px] bg-white/10 shadow-[0_4px_16px_rgb(0_0_0/0.45)] transition-transform duration-300 ease-[var(--spring-soft)]${
+            playing ? ' scale-100' : ' scale-94'
+          }`}
+        >
           {artwork ? (
-            <img src={artwork} alt="" className="size-full object-cover" decoding="async" />
+            <img src={artwork} alt="" className="size-full object-cover transition-opacity duration-250" decoding="async" />
           ) : (
             <div className="grid size-full place-items-center type-caption-1 text-white/50">♪</div>
           )}
@@ -76,13 +80,13 @@ export function MiniPlayerView() {
           <p className="truncate type-subhead text-white/70">{nowPlaying?.artist || 'BitChord'}</p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          {nowPlaying?.videoId && <FavoriteButton videoId={nowPlaying.videoId} className="inline-grid size-7 place-items-center text-white/80 hover:text-white" />}
+          {nowPlaying?.videoId && <FavoriteButton videoId={nowPlaying.videoId} className="inline-grid size-7 place-items-center text-white/80 transition-[color,transform] duration-150 hover:text-white active:scale-90" />}
           <button
             type="button"
             disabled={!nowPlaying && !hasPrev}
             onClick={previous}
             aria-label="Previous"
-            className="inline-grid size-7 place-items-center rounded-full text-white/85 hover:bg-white/14 disabled:opacity-35"
+            className="inline-grid size-7 place-items-center rounded-full text-white/85 transition-[background-color,transform] duration-150 hover:bg-white/14 active:scale-90 disabled:opacity-35"
           >
             <BackwardIcon size={18} />
           </button>
@@ -91,7 +95,7 @@ export function MiniPlayerView() {
             disabled={!nowPlaying}
             onClick={togglePlay}
             aria-label={playing ? 'Pause' : 'Play'}
-            className="inline-grid size-8 place-items-center rounded-full bg-white text-black shadow-sm transition-transform active:scale-95 disabled:opacity-40"
+            className="inline-grid size-8 place-items-center rounded-full bg-white text-black shadow-sm transition-transform duration-150 hover:scale-105 active:scale-90 disabled:opacity-40"
           >
             <PlayPauseIcon playing={playing} size={18} />
           </button>
@@ -100,7 +104,7 @@ export function MiniPlayerView() {
             disabled={!nowPlaying && !hasNext}
             onClick={next}
             aria-label="Next"
-            className="inline-grid size-7 place-items-center rounded-full text-white/85 hover:bg-white/14 disabled:opacity-35"
+            className="inline-grid size-7 place-items-center rounded-full text-white/85 transition-[background-color,transform] duration-150 hover:bg-white/14 active:scale-90 disabled:opacity-35"
           >
             <ForwardIcon size={18} />
           </button>

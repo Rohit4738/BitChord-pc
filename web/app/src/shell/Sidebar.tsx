@@ -74,7 +74,7 @@ const LIBRARY: NavItem[] = (Object.keys(LIBRARY_ICONS) as (keyof typeof LIBRARY_
 
 // A sidebar row; NavLink sets aria-current on the page's own row.
 const item =
-  'group flex h-9 items-center gap-2.5 mb-0.5 px-2.5 py-1 rounded-[11px] type-body-reduced text-primary transition-[background-color] duration-150 hover:bg-quinary aria-[current=page]:bg-[color-mix(in_srgb,var(--systemPrimary)_10%,transparent)] sm:group-data-collapsed/sidebar:justify-center sm:group-data-collapsed/sidebar:px-0';
+  'group flex h-9 items-center gap-2.5 mb-0.5 px-2.5 py-1 rounded-[11px] type-body-reduced text-primary transition-[background-color,transform] duration-150 ease-[var(--spring-soft)] hover:bg-quinary active:scale-[0.985] aria-[current=page]:bg-[color-mix(in_srgb,var(--systemPrimary)_10%,transparent)] sm:group-data-collapsed/sidebar:justify-center sm:group-data-collapsed/sidebar:px-0';
 // Apple's glyphs, drawn at 24px (their 24-unit box), which the user preferred to Apple's own 28px.
 const icon =
   'inline-grid size-6 flex-none place-items-center transition-colors duration-200 [color:var(--artist-icon,var(--systemPrimary))] group-aria-[current=page]:[color:var(--artist-icon,var(--keyColor))]';
@@ -317,7 +317,7 @@ export function Sidebar() {
               <button
                 type="button"
                 onClick={toggleCollapsed}
-                className="hidden size-7 flex-none place-items-center rounded-nav text-secondary hover:bg-quinary hover:text-primary sm:grid"
+                className="hidden size-7 flex-none place-items-center rounded-nav text-secondary transition-[background-color,color,transform] duration-150 hover:bg-quinary hover:text-primary active:scale-90 sm:grid"
                 aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
                 title={collapsed ? 'Expand sidebar (Ctrl+\\)' : 'Collapse sidebar (Ctrl+\\)'}
               >
@@ -325,7 +325,7 @@ export function Sidebar() {
               </button>
               <PrefetchNavLink
                 to="/settings"
-                className="grid size-7 flex-none place-items-center rounded-nav text-secondary hover:bg-quinary hover:text-primary aria-[current=page]:bg-quinary aria-[current=page]:text-primary"
+                className="grid size-7 flex-none place-items-center rounded-nav text-secondary transition-[background-color,color,transform] duration-150 hover:bg-quinary hover:text-primary active:scale-90 aria-[current=page]:bg-quinary aria-[current=page]:text-primary"
               aria-label={inSettings ? 'Close Settings' : 'Settings'}
               title={inSettings ? 'Back to previous page' : 'Settings'}
               onClick={(e) => {

@@ -272,7 +272,7 @@ export default function LocalMusicPage() {
                 setFilterArtist(ar.name);
                 setTab('songs');
               }}
-              className="glass-card flex flex-col items-center gap-2.5 rounded-card p-4 text-center transition-colors hover:bg-quinary"
+              className="glass-card flex flex-col items-center gap-2.5 rounded-card p-4 text-center transition-[background-color,transform] duration-180 ease-[var(--spring-soft)] hover:-translate-y-0.5 hover:bg-quinary active:scale-[0.98]"
             >
               <div className="size-24 overflow-hidden rounded-full bg-quinary shadow-sm">
                 {ar.art ? (
@@ -301,7 +301,7 @@ export default function LocalMusicPage() {
                 setFilterAlbum(al.name);
                 setTab('songs');
               }}
-              className="glass-card flex flex-col gap-2.5 rounded-card p-3 text-left transition-colors hover:bg-quinary"
+              className="glass-card flex flex-col gap-2.5 rounded-card p-3 text-left transition-[background-color,transform] duration-180 ease-[var(--spring-soft)] hover:-translate-y-0.5 hover:bg-quinary active:scale-[0.98]"
             >
               <div className="aspect-square w-full overflow-hidden rounded-[8px] bg-quinary shadow-sm">
                 {al.art ? (

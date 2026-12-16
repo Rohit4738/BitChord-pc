@@ -36,10 +36,10 @@
   --background-image-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 
   --animate-*: initial;
-  --animate-menu-in: menu-in 0.12s ease-out;
+  --animate-menu-in: menu-in 0.16s var(--spring-soft);
   --animate-slide-in: slide-in var(--duration-panel) var(--ease-out-panel) forwards;
-  --animate-fade: fade 0.15s ease-out;
-  --animate-zoom: zoom 0.2s ease-out;
+  --animate-fade: fade 0.16s ease-out;
+  --animate-zoom: zoom 0.24s var(--spring-soft);
   --animate-fade-in: fade-in 0.4s ease;
   --animate-column-in: column-in 0.56s var(--spring-soft) 0.06s backwards;
   --animate-enter: enter 0.3s var(--ease-out-panel);
@@ -81,7 +81,8 @@
   }
   @keyframes zoom {
     from {
-      transform: translate3d(0, 0, 0) scale(0.97);
+      opacity: 0;
+      transform: translate3d(0, 6px, 0) scale(0.95);
     }
   }
   @keyframes fade-in {
@@ -428,6 +429,16 @@
   }
 }
 
+/* Whisper-thin translucent glass used on lyric overlays and capsules so text
+   and animated themes shine cleanly without heavy frosting. */
+@utility lyrics-glass {
+  background-color: color-mix(in srgb, var(--systemPrimary) 4%, transparent);
+  backdrop-filter: blur(8px) saturate(118%);
+  box-shadow:
+    inset 0 0.5px 0 color-mix(in srgb, #fff 16%, transparent),
+    0 4px 18px rgb(0 0 0 / 0.14);
+}
+
 /* Artwork's 0.5px inner stroke (report §1, "Inner stroke"), Apple's "has-borders". */
 @utility artwork-stroke {
   &::after {
@@ -648,27 +659,74 @@
     animation: pill-catch 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
-  @keyframes bc-lyric-pop {
+  @keyframes bc-backdrop-drift {
+    0% {
+      transform: translate3d(-1.8%, -1.2%, 0) scale(1.06);
+    }
+    50% {
+      transform: translate3d(1.6%, -0.4%, 0) scale(1.11);
+    }
+    100% {
+      transform: translate3d(0.8%, 1.6%, 0) scale(1.08);
+    }
+  }
+
+  @keyframes bc-stage-enter {
     from {
       opacity: 0;
-      transform: translate3d(0, 22px, 0) scale(0.84);
-      filter: blur(6px);
+      transform: translate3d(0, 8px, 0) scale(0.985);
     }
     to {
       opacity: 1;
       transform: translate3d(0, 0, 0) scale(1);
-      filter: blur(0px);
+    }
+  }
+
+  @keyframes bc-lyric-teaser-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 8px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  @keyframes bc-caret {
+    0%,
+    45% {
+      opacity: 1;
+    }
+    55%,
+    100% {
+      opacity: 0.15;
+    }
+  }
+
+  @keyframes bc-lyric-pop {
+    0% {
+      opacity: 0;
+      transform: translate3d(0, 14px, 0) scale(0.92);
+    }
+    65% {
+      opacity: 1;
+      transform: translate3d(0, -1.5px, 0) scale(1.015);
+    }
+    100% {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
     }
   }
 
   @keyframes bc-lyric-kinetic-l {
     0% {
       opacity: 0;
-      transform: translate3d(-44px, 12px, 0) rotate(-2.2deg) scale(1.08);
+      transform: translate3d(-28px, 8px, 0) rotate(-1.5deg) scale(1.05);
     }
     65% {
       opacity: 1;
-      transform: translate3d(4px, 0, 0) rotate(0.4deg) scale(0.99);
+      transform: translate3d(3px, 0, 0) rotate(0.3deg) scale(0.995);
     }
     100% {
       opacity: 1;
@@ -679,11 +737,11 @@
   @keyframes bc-lyric-kinetic-r {
     0% {
       opacity: 0;
-      transform: translate3d(44px, 12px, 0) rotate(2.2deg) scale(1.08);
+      transform: translate3d(28px, 8px, 0) rotate(1.5deg) scale(1.05);
     }
     65% {
       opacity: 1;
-      transform: translate3d(-4px, 0, 0) rotate(-0.4deg) scale(0.99);
+      transform: translate3d(-3px, 0, 0) rotate(-0.3deg) scale(0.995);
     }
     100% {
       opacity: 1;
@@ -694,23 +752,23 @@
   @keyframes bc-lyric-glitch {
     0% {
       opacity: 0;
-      transform: translate3d(-12px, 0, 0) skewX(-9deg);
+      transform: translate3d(-10px, 0, 0) skewX(-7deg);
       text-shadow:
-        -4px 0 rgba(0, 240, 255, 0.9),
-        4px 0 rgba(255, 36, 138, 0.9);
+        -3px 0 rgba(0, 240, 255, 0.85),
+        3px 0 rgba(255, 36, 138, 0.85);
     }
-    35% {
+    38% {
       opacity: 1;
-      transform: translate3d(6px, 0, 0) skewX(5deg);
+      transform: translate3d(5px, 0, 0) skewX(3.5deg);
       text-shadow:
-        3px 0 rgba(0, 240, 255, 0.75),
-        -3px 0 rgba(255, 36, 138, 0.75);
+        2px 0 rgba(0, 240, 255, 0.65),
+        -2px 0 rgba(255, 36, 138, 0.65);
     }
-    70% {
-      transform: translate3d(-2px, 0, 0) skewX(-1deg);
+    72% {
+      transform: translate3d(-1.5px, 0, 0) skewX(-0.8deg);
       text-shadow:
-        1px 0 rgba(0, 240, 255, 0.3),
-        -1px 0 rgba(255, 36, 138, 0.3);
+        1px 0 rgba(0, 240, 255, 0.25),
+        -1px 0 rgba(255, 36, 138, 0.25);
     }
     100% {
       opacity: 1;
@@ -722,13 +780,22 @@
   @keyframes bc-lyric-spotlight {
     from {
       opacity: 0;
-      transform: translate3d(0, 14px, 0) scale(0.95);
-      filter: blur(5px);
+      transform: translate3d(0, 10px, 0) scale(0.965);
     }
     to {
       opacity: 1;
       transform: translate3d(0, 0, 0) scale(1);
-      filter: blur(0px);
+    }
+  }
+
+  @keyframes bc-lyric-typewriter {
+    from {
+      opacity: 0;
+      transform: translate3d(-6px, 0, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
     }
   }
 

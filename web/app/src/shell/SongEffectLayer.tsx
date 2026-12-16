@@ -9,10 +9,11 @@ export interface EffectColors {
   acc: Vec3;
 }
 
-const FRAME_MS = 1000 / 30;
 const MAX_BACKING_DIM = 960;
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+const WHITE: Vec3 = [1, 1, 1];
+const hi = (c: Vec3, amount = 0.42): Vec3 => mixVec3(c, WHITE, amount);
 
 function rgba(c: Vec3, a: number): string {
   return `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
@@ -102,65 +103,67 @@ const drawViceHurricane: EffectDraw = (ctx, w, h, phase, climax, energy, c) => {
   const pulse = energy * 0.35 + climax * 0.65;
   const cx = w * 0.5;
   const horizonY = h * 0.68;
+  const brightAcc = hi(c.acc, 0.36);
+  const brightPrim = hi(c.prim, 0.38);
 
-  // Sunset Vice sun bars behind horizon
+  // Sunset Vice sun bars gently breathing & scanning downward behind horizon
   ctx.save();
-  const sunR = Math.min(w, h) * (0.21 + climax * 0.04);
-  const sunY = horizonY - sunR * 0.12;
+  const sunR = Math.min(w, h) * (0.21 + climax * 0.045 + energy * 0.025);
+  const sunY = horizonY - sunR * 0.12 + Math.sin(phase * 0.7) * 4;
   const sunGrad = ctx.createLinearGradient(0, sunY - sunR, 0, sunY + sunR);
-  sunGrad.addColorStop(0, rgba(c.acc, 0.46 + climax * 0.28));
-  sunGrad.addColorStop(0.55, rgba(c.prim, 0.44 + climax * 0.28));
+  sunGrad.addColorStop(0, rgba(brightAcc, 0.52 + climax * 0.3));
+  sunGrad.addColorStop(0.55, rgba(brightPrim, 0.46 + climax * 0.28));
   sunGrad.addColorStop(1, rgba(c.deep, 0.05));
   ctx.fillStyle = sunGrad;
   ctx.beginPath();
   ctx.arc(cx, sunY, sunR, 0, Math.PI * 2);
   ctx.fill();
-  // Horizon cut stripes across lower sun
-  ctx.fillStyle = rgba(c.deep, 0.65);
+  ctx.fillStyle = rgba(c.deep, 0.62);
   for (let s = 0; s < 5; s++) {
-    const sy = sunY + sunR * (0.1 + s * 0.16);
-    ctx.fillRect(cx - sunR, sy, sunR * 2, 3 + s * 2.2);
+    const scroll = (s + ((phase * 0.35) % 1)) / 5;
+    const sy = sunY + sunR * (0.04 + scroll * 0.85);
+    ctx.fillRect(cx - sunR, sy, sunR * 2, 2.5 + scroll * 5.5);
   }
   ctx.restore();
 
-  // Spinning Hurricane spiral arms centered calmly, whipping fast during Best Part
+  // Spinning Hurricane spiral arms centered cleanly, whipping fast during Best Part
   ctx.save();
-  const arms = 5;
-  const spiralR = Math.hypot(w, h) * 0.48;
+  const arms = 6;
+  const spiralR = Math.hypot(w, h) * 0.5;
   for (let a = 0; a < arms; a++) {
     ctx.beginPath();
-    const baseTheta = phase * 0.7 + (a * Math.PI * 2) / arms;
+    const baseTheta = phase * 0.95 + (a * Math.PI * 2) / arms;
     for (let step = 0; step <= 26; step++) {
       const t = step / 26;
       const r = t * spiralR;
-      const theta = baseTheta + t * (2.6 + climax * 1.4);
+      const theta = baseTheta + t * (2.8 + climax * 1.4);
       const x = cx + Math.cos(theta) * r;
       const y = h * 0.48 + Math.sin(theta) * r * 0.65;
       if (step === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
-    ctx.strokeStyle = rgba(a % 2 === 0 ? c.prim : c.acc, 0.16 + climax * 0.34);
-    ctx.lineWidth = 2.2 + climax * 2.8;
+    ctx.strokeStyle = rgba(a % 2 === 0 ? brightPrim : brightAcc, 0.24 + climax * 0.36 + energy * 0.08);
+    ctx.lineWidth = 2.4 + climax * 2.8;
     ctx.stroke();
   }
   ctx.restore();
 
-  // Swaying neon-lit Vice palm tree silhouettes at corners
-  const sway = Math.sin(phase * (1.2 + climax * 1.5)) * (0.6 + climax * 1.2);
+  // Swaying neon-rim Vice palm silhouettes at corners
+  const sway = Math.sin(phase * (1.35 + climax * 1.4)) * (0.85 + climax * 1.2);
   const scale = Math.min(w, h) / 720;
-  drawPalmSilhouette(ctx, w * 0.05, h + 12, h * 0.46, w * 0.05, scale, sway, rgba(c.deep, 0.84));
-  drawPalmSilhouette(ctx, w * 0.95, h + 12, h * 0.52, -w * 0.06, scale * 1.05, -sway, rgba(c.deep, 0.84));
+  drawPalmSilhouette(ctx, w * 0.05, h + 12, h * 0.46, w * 0.05, scale, sway, rgba(mixVec3(c.deep, c.prim, 0.16), 0.78));
+  drawPalmSilhouette(ctx, w * 0.95, h + 12, h * 0.52, -w * 0.06, scale * 1.05, -sway, rgba(mixVec3(c.deep, c.acc, 0.14), 0.78));
 
   // Diagonal GTAVI glass raindrops & wind streaks
   ctx.save();
-  const drops = climax > 0.1 ? 46 : 22;
+  const drops = climax > 0.1 ? 52 : 30;
   for (let i = 0; i < drops; i++) {
-    const t = (phase * (0.45 + (i % 5) * 0.12) + i * 0.17) % 1;
-    const x = (((i * 0.193) % 1.15) - 0.1 + t * 0.18) * w;
+    const t = (phase * (0.58 + (i % 5) * 0.14) + i * 0.17) % 1;
+    const x = (((i * 0.193) % 1.15) - 0.1 + t * 0.22) * w;
     const y = t * (h + 100) - 50;
-    const len = 18 + pulse * 36;
-    ctx.strokeStyle = rgba(i % 3 === 0 ? c.acc : c.prim, 0.24 + climax * 0.38);
-    ctx.lineWidth = 1.6 + (i % 2) * 0.7;
+    const len = 22 + pulse * 38;
+    ctx.strokeStyle = rgba(i % 3 === 0 ? brightAcc : brightPrim, 0.34 + climax * 0.4);
+    ctx.lineWidth = 1.8 + (i % 2) * 0.8;
     ctx.beginPath();
     ctx.moveTo(x, y);
     ctx.lineTo(x + len * 0.35, y + len);
@@ -172,13 +175,15 @@ const drawViceHurricane: EffectDraw = (ctx, w, h, phase, climax, energy, c) => {
 const drawPhantomSlash: EffectDraw = (ctx, w, h, phase, climax, energy, c) => {
   const diag = Math.hypot(w, h);
   const pulse = energy * 0.35 + climax * 0.65;
+  const brightPrim = hi(c.prim, 0.34);
+  const brightAcc = hi(c.acc, 0.36);
 
   // Bold Persona 5 Ben-Day comic halftone grid
   ctx.save();
   const spacing = Math.max(26, Math.round(diag * 0.03));
-  const driftX = (phase * 24) % spacing;
-  const driftY = (phase * 16) % spacing;
-  ctx.fillStyle = rgba(c.acc, 0.08 + climax * 0.12);
+  const driftX = (phase * 36) % spacing;
+  const driftY = (phase * 24) % spacing;
+  ctx.fillStyle = rgba(brightAcc, 0.1 + climax * 0.14);
   for (let y = -spacing; y < h + spacing; y += spacing) {
     for (let x = -spacing; x < w + spacing; x += spacing) {
       const distNorm = Math.hypot(x + driftX - w * 0.5, y + driftY - h * 0.5) / (diag * 0.58);
@@ -194,15 +199,15 @@ const drawPhantomSlash: EffectDraw = (ctx, w, h, phase, climax, energy, c) => {
   ctx.save();
   for (let i = 0; i < 9; i++) {
     const seed = i * 1.73;
-    const sx = ((seed * 0.618 + phase * (0.06 + (i % 3) * 0.02)) % 1.2 - 0.1) * w;
-    const sy = (0.14 + ((seed * 1.31) % 0.72) + 0.06 * Math.sin(phase * 0.9 + i)) * h;
+    const sx = ((seed * 0.618 + phase * (0.1 + (i % 3) * 0.03)) % 1.2 - 0.1) * w;
+    const sy = (0.14 + ((seed * 1.31) % 0.72) + 0.07 * Math.sin(phase * 1.2 + i)) * h;
     const r = (22 + (i % 4) * 16) * (1 + climax * 0.45 + energy * 0.18);
-    drawStar(ctx, sx, sy, r, r * 0.4, 5, phase * (i % 2 === 0 ? 0.65 : -0.65) + seed);
-    ctx.strokeStyle = rgba(i % 2 === 0 ? c.prim : c.acc, 0.28 + climax * 0.4);
-    ctx.lineWidth = 2.2 + climax * 1.8;
+    drawStar(ctx, sx, sy, r, r * 0.4, 5, phase * (i % 2 === 0 ? 0.95 : -0.95) + seed);
+    ctx.strokeStyle = rgba(i % 2 === 0 ? brightPrim : brightAcc, 0.36 + climax * 0.4);
+    ctx.lineWidth = 2.4 + climax * 1.8;
     ctx.stroke();
     if (i % 2 === 0) {
-      ctx.fillStyle = rgba(c.prim, 0.12 + climax * 0.22);
+      ctx.fillStyle = rgba(brightPrim, 0.16 + climax * 0.24);
       ctx.fill();
     }
   }
@@ -276,43 +281,61 @@ const drawVelvetArcana: EffectDraw = (ctx, w, h, phase, climax, energy, c) => {
 
 const drawCyberGlitch: EffectDraw = (ctx, w, h, phase, climax, energy, c) => {
   ctx.save();
-  // Horizontal RGB holographic glitch scan slices
-  const slices = climax > 0.08 ? 16 : 7;
-  for (let i = 0; i < slices; i++) {
-    const tick = Math.floor(phase * (climax > 0.08 ? 9 : 3) + i * 3.1);
-    const pseudo = Math.abs(Math.sin(tick * 12.9898 + i * 78.233));
-    const y = ((i * 0.141 + pseudo * 0.18 + phase * 0.12) % 1) * h;
-    const bh = 2 + (pseudo * (climax > 0.08 ? 18 : 7));
-    const bw = w * (0.16 + pseudo * (0.35 + climax * 0.35));
-    const bx = ((pseudo * 1.7 + phase * 0.22) % 1) * (w - bw * 0.5);
+  const brightPrim = hi(c.prim, 0.36);
+  const brightAcc = hi(c.acc, 0.36);
 
-    ctx.fillStyle = rgba(c.prim, 0.16 + climax * 0.28 + energy * 0.12);
-    ctx.fillRect(bx, y, bw, bh);
-    ctx.fillStyle = rgba(c.acc, 0.14 + climax * 0.26);
-    ctx.fillRect(bx + 6 * (1 + climax * 2), y + 1.5, bw * 0.85, bh * 0.7);
+  // Continuous sweeping holographic scan bars (smooth every frame!)
+  for (let b = 0; b < 3; b++) {
+    const scanY = ((phase * (0.28 + b * 0.14) + b * 0.33) % 1) * h;
+    const beamH = 26 + b * 12 + climax * 24;
+    const g = ctx.createLinearGradient(0, scanY - beamH, 0, scanY + beamH);
+    g.addColorStop(0, rgba(c.prim, 0));
+    g.addColorStop(0.5, rgba(b % 2 === 0 ? brightPrim : brightAcc, 0.16 + climax * 0.18 + energy * 0.08));
+    g.addColorStop(1, rgba(c.acc, 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, scanY - beamH, w, beamH * 2);
   }
 
-  // Matrix / Telemetry data ticks along edges
-  const cols = 12;
+  // Flowing RGB glitch packets gliding + jittering horizontally
+  const slices = climax > 0.08 ? 18 : 10;
+  for (let i = 0; i < slices; i++) {
+    const speed = (i % 2 === 0 ? 0.38 : -0.44) * (1 + (i % 3) * 0.22);
+    const pseudo = Math.abs(Math.sin(Math.floor(phase * 10 + i * 2.1) * 12.9898 + i * 78.233));
+    const y = ((i * 0.11 + phase * 0.09 + Math.sin(phase * 1.4 + i) * 0.03) % 1) * h;
+    const bh = 2.2 + (i % 3) * 2.5 + climax * 8;
+    const bw = w * (0.14 + (i % 4) * 0.09 + climax * 0.2);
+    const bx = (((phase * speed + i * 0.27) % 1.3 + 1.3) % 1.3 - 0.15) * w;
+
+    ctx.fillStyle = rgba(brightPrim, 0.24 + climax * 0.28 + energy * 0.12);
+    ctx.fillRect(bx, y, bw, bh);
+    ctx.fillStyle = rgba(brightAcc, 0.2 + climax * 0.26);
+    ctx.fillRect(bx + 5 + pseudo * (6 + climax * 14), y + 1.5, bw * 0.85, bh * 0.7);
+  }
+
+  // Rising/falling telemetry light streaks
+  const cols = 14;
   for (let i = 0; i < cols; i++) {
     const x = ((i + 0.5) / cols) * w;
-    const y = ((phase * (0.28 + (i % 3) * 0.1) + i * 0.31) % 1) * h;
-    const barH = 18 + climax * 48;
-    ctx.fillStyle = rgba(i % 2 === 0 ? c.prim : c.acc, 0.22 + climax * 0.34);
-    ctx.fillRect(x, y, 2.2, barH);
+    const y = ((phase * (0.36 + (i % 4) * 0.12) + i * 0.31) % 1) * h;
+    const barH = 22 + climax * 52 + energy * 18;
+    ctx.fillStyle = rgba(i % 2 === 0 ? brightPrim : brightAcc, 0.28 + climax * 0.36);
+    ctx.fillRect(x, y, 2.5, barH);
   }
   ctx.restore();
 };
 
 const drawRainNoir: EffectDraw = (ctx, w, h, phase, climax, energy, c) => {
   ctx.save();
-  // Distant blurred city streetlamp bokeh
-  for (let i = 0; i < 10; i++) {
-    const bx = ((i * 0.137 + 0.05) % 1) * w;
-    const by = h * (0.42 + ((i * 0.29) % 0.48));
-    const r = 44 + (i % 3) * 28 + energy * 12;
+  const brightPrim = hi(c.prim, 0.42);
+  const brightAcc = hi(c.acc, 0.4);
+
+  // Drifting out-of-focus city streetlamp bokeh orbs
+  for (let i = 0; i < 12; i++) {
+    const bx = (((i * 0.137 + phase * (0.04 + (i % 3) * 0.015) + Math.sin(phase * 0.55 + i) * 0.05) % 1.1 + 1.1) % 1.1 - 0.05) * w;
+    const by = h * (0.35 + ((i * 0.29) % 0.55)) + Math.cos(phase * 0.7 + i * 1.4) * 26;
+    const r = 42 + (i % 3) * 26 + energy * 16;
     const grad = ctx.createRadialGradient(bx, by, 0, bx, by, r);
-    grad.addColorStop(0, rgba(i % 2 === 0 ? c.acc : c.prim, 0.2 + climax * 0.16));
+    grad.addColorStop(0, rgba(i % 2 === 0 ? brightAcc : brightPrim, 0.26 + climax * 0.2));
     grad.addColorStop(1, rgba(c.deep, 0));
     ctx.fillStyle = grad;
     ctx.beginPath();
@@ -320,15 +343,15 @@ const drawRainNoir: EffectDraw = (ctx, w, h, phase, climax, energy, c) => {
     ctx.fill();
   }
 
-  // Diagonal shimmering rain streaks
-  const drops = climax > 0.08 ? 85 : 45;
+  // Crisp shimmering diagonal rain streaks
+  const drops = climax > 0.08 ? 92 : 54;
   for (let i = 0; i < drops; i++) {
-    const t = (phase * (0.55 + (i % 5) * 0.14) + i * 0.113) % 1;
-    const x = (((i * 0.083) % 1.15) - 0.15 + t * 0.22) * w;
+    const t = (phase * (0.72 + (i % 5) * 0.16) + i * 0.113) % 1;
+    const x = (((i * 0.083) % 1.15) - 0.15 + t * 0.24) * w;
     const y = t * (h + 120) - 60;
-    const len = 26 + (i % 4) * 14 + climax * 32;
-    ctx.strokeStyle = rgba(i % 5 === 0 ? c.acc : c.prim, 0.22 + climax * 0.32);
-    ctx.lineWidth = 1.4;
+    const len = 28 + (i % 4) * 16 + climax * 34;
+    ctx.strokeStyle = rgba(i % 5 === 0 ? brightAcc : brightPrim, 0.34 + climax * 0.34);
+    ctx.lineWidth = 1.7 + (i % 2) * 0.5;
     ctx.beginPath();
     ctx.moveTo(x, y);
     ctx.lineTo(x + len * 0.24, y + len);
@@ -338,7 +361,7 @@ const drawRainNoir: EffectDraw = (ctx, w, h, phase, climax, energy, c) => {
   // Subtle lightning sheet pulse on Best Part
   const flash = climax > 0.2 ? Math.max(0, Math.sin(phase * 5.2)) ** 8 : 0;
   if (flash > 0.05) {
-    ctx.fillStyle = rgba(c.acc, flash * 0.16 * climax);
+    ctx.fillStyle = rgba(brightAcc, flash * 0.2 * climax);
     ctx.fillRect(0, 0, w, h);
   }
   ctx.restore();
@@ -384,36 +407,48 @@ const drawSolarEclipse: EffectDraw = (ctx, w, h, phase, climax, energy, c) => {
   ctx.save();
   const cx = w * 0.5;
   const cy = h * 0.5;
-  const r = Math.min(w, h) * (0.2 + climax * 0.03 + energy * 0.02);
+  const brightAcc = hi(c.acc, 0.45);
+  const brightPrim = hi(c.prim, 0.4);
+  const breath = Math.sin(phase * 1.4) * 0.018;
+  const r = Math.min(w, h) * (0.2 + breath + climax * 0.03 + energy * 0.025);
 
-  // Corona halo
-  const halo = ctx.createRadialGradient(cx, cy, r * 0.85, cx, cy, r * (2.1 + climax * 0.6));
-  halo.addColorStop(0, rgba(c.acc, 0.52 + climax * 0.35));
-  halo.addColorStop(0.28, rgba(c.prim, 0.36 + climax * 0.3));
+  // Corona halo with slow shimmering solar rays
+  const halo = ctx.createRadialGradient(cx, cy, r * 0.85, cx, cy, r * (2.25 + climax * 0.6));
+  halo.addColorStop(0, rgba(brightAcc, 0.58 + climax * 0.34));
+  halo.addColorStop(0.32, rgba(brightPrim, 0.38 + climax * 0.3));
   halo.addColorStop(1, rgba(c.deep, 0));
   ctx.fillStyle = halo;
   ctx.beginPath();
-  ctx.arc(cx, cy, r * 2.7, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r * 2.8, 0, Math.PI * 2);
   ctx.fill();
+
+  for (let f = 0; f < 4; f++) {
+    const startA = phase * (f % 2 === 0 ? 0.55 : -0.4) + (f * Math.PI) / 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * (1.06 + (f % 2) * 0.12), startA, startA + 1.35);
+    ctx.strokeStyle = rgba(f % 2 === 0 ? brightAcc : brightPrim, 0.34 + climax * 0.38);
+    ctx.lineWidth = 2.4 + climax * 2;
+    ctx.stroke();
+  }
 
   // Eclipsing obsidian core
   ctx.beginPath();
   ctx.arc(cx, cy, r * 0.92, 0, Math.PI * 2);
-  ctx.fillStyle = rgba(c.deep, 0.94);
+  ctx.fillStyle = rgba(c.deep, 0.92);
   ctx.fill();
-  ctx.strokeStyle = rgba(c.acc, 0.42 + climax * 0.45);
+  ctx.strokeStyle = rgba(brightAcc, 0.5 + climax * 0.42);
   ctx.lineWidth = 2.5 + climax * 2;
   ctx.stroke();
 
   // Warp-speed orbital star streaks radiating outward
-  const stars = climax > 0.1 ? 52 : 30;
+  const stars = climax > 0.1 ? 56 : 36;
   for (let i = 0; i < stars; i++) {
-    const ang = (i * 2.39996) % (Math.PI * 2) + phase * 0.05;
-    const progress = (phase * (0.12 + (i % 4) * 0.04) + i * 0.13) % 1;
-    const dist = r * 1.05 + progress * Math.hypot(w, h) * 0.5;
-    const streak = 6 + progress * (18 + climax * 55);
-    ctx.strokeStyle = rgba(i % 2 === 0 ? c.acc : c.prim, (0.25 + climax * 0.45) * (1 - progress * 0.3));
-    ctx.lineWidth = 1.5;
+    const ang = (i * 2.39996) % (Math.PI * 2) + phase * 0.12;
+    const progress = (phase * (0.26 + (i % 4) * 0.06) + i * 0.13) % 1;
+    const dist = r * 1.05 + progress * Math.hypot(w, h) * 0.52;
+    const streak = 10 + progress * (22 + climax * 58);
+    ctx.strokeStyle = rgba(i % 2 === 0 ? brightAcc : brightPrim, (0.34 + climax * 0.45) * (1 - progress * 0.25));
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(ang) * dist, cy + Math.sin(ang) * dist);
     ctx.lineTo(cx + Math.cos(ang) * (dist + streak), cy + Math.sin(ang) * (dist + streak));
@@ -424,30 +459,32 @@ const drawSolarEclipse: EffectDraw = (ctx, w, h, phase, climax, energy, c) => {
 
 const drawSpotlightConcert: EffectDraw = (ctx, w, h, phase, climax, energy, c) => {
   ctx.save();
+  const brightPrim = hi(c.prim, 0.45);
+  const brightAcc = hi(c.acc, 0.42);
   // Sweeping arena volumetric spotlight beams from top corners
   const beams = 5;
   for (let i = 0; i < beams; i++) {
     const originX = (w * (i + 0.5)) / beams;
-    const sweep = Math.sin(phase * (0.9 + i * 0.22) + i) * (0.38 + climax * 0.28);
-    const len = h * 1.45;
-    const halfSpread = 0.08 + climax * 0.06;
+    const sweep = Math.sin(phase * (1.2 + i * 0.24) + i * 1.1) * (0.44 + climax * 0.3);
+    const len = h * 1.5;
+    const halfSpread = 0.095 + climax * 0.065;
     ctx.beginPath();
     ctx.moveTo(originX, -20);
     ctx.lineTo(originX + Math.sin(sweep - halfSpread) * len, Math.cos(sweep - halfSpread) * len);
     ctx.lineTo(originX + Math.sin(sweep + halfSpread) * len, Math.cos(sweep + halfSpread) * len);
     ctx.closePath();
-    ctx.fillStyle = rgba(i % 2 === 0 ? c.prim : c.acc, 0.09 + climax * 0.14 + energy * 0.05);
+    ctx.fillStyle = rgba(i % 2 === 0 ? brightPrim : brightAcc, 0.16 + climax * 0.16 + energy * 0.08);
     ctx.fill();
   }
 
-  // Arena dust & burst confetti during Best Part
-  const specks = climax > 0.1 ? 36 : 16;
+  // Rising stadium dust & confetti sparkles
+  const specks = climax > 0.1 ? 42 : 24;
   for (let i = 0; i < specks; i++) {
-    const sx = ((i * 0.13 + phase * 0.04) % 1) * w;
-    const sy = ((i * 0.21 + phase * (0.1 + climax * 0.18)) % 1) * h;
-    const sz = 2.5 + (i % 4) * 1.8 + climax * 2;
-    ctx.fillStyle = rgba(i % 2 === 0 ? c.prim : c.acc, 0.28 + climax * 0.45);
-    ctx.fillRect(sx, sy, sz, sz * (climax > 0.15 ? 1.8 : 1));
+    const sx = ((i * 0.13 + phase * 0.11 + Math.sin(phase * 1.3 + i) * 0.025) % 1) * w;
+    const sy = ((i * 0.21 + phase * (0.2 + climax * 0.24)) % 1) * h;
+    const sz = 3 + (i % 4) * 2 + climax * 2;
+    ctx.fillStyle = rgba(i % 2 === 0 ? brightPrim : brightAcc, 0.38 + climax * 0.45);
+    ctx.fillRect(sx, sy, sz, sz * (climax > 0.15 ? 2 : 1.1));
   }
   ctx.restore();
 };
@@ -524,27 +561,29 @@ const drawGoldenRecord: EffectDraw = (ctx, w, h, phase, climax, energy, c) => {
   ctx.save();
   const cx = w * 0.5;
   const cy = h * 0.5;
-  const maxR = Math.min(w, h) * 0.46;
+  const maxR = Math.hypot(w, h) * 0.46;
+  const brightAcc = hi(c.acc, 0.42);
+  const brightPrim = hi(c.prim, 0.38);
 
-  // Warm vinyl turntable grooves spinning calmly
+  // Rotating vinyl light grooves visible around the perimeter
   for (let g = 0; g < 6; g++) {
-    const r = maxR * (0.36 + g * 0.11);
-    const start = phase * (0.45 + g * 0.12) + g * 1.7;
+    const r = maxR * (0.34 + g * 0.11);
+    const start = phase * (0.75 + g * 0.18) + g * 1.7;
     ctx.beginPath();
-    ctx.arc(cx, cy, r, start, start + Math.PI * (0.65 + climax * 0.55));
-    ctx.strokeStyle = rgba(g % 2 === 0 ? c.acc : c.prim, 0.22 + climax * 0.34);
-    ctx.lineWidth = 2 + climax * 1.6;
+    ctx.arc(cx, cy, r, start, start + Math.PI * (0.72 + climax * 0.52));
+    ctx.strokeStyle = rgba(g % 2 === 0 ? brightAcc : brightPrim, 0.28 + climax * 0.34);
+    ctx.lineWidth = 2.4 + climax * 1.8;
     ctx.stroke();
   }
 
-  // Soft sunlit dust bokeh drifting softly
-  const orbs = climax > 0.1 ? 18 : 11;
+  // Flowing sunlit lens bokeh orbs
+  const orbs = climax > 0.1 ? 20 : 13;
   for (let i = 0; i < orbs; i++) {
-    const px = ((i * 0.173 + Math.sin(phase * 0.32 + i) * 0.07) % 1) * w;
-    const py = ((i * 0.241 + Math.cos(phase * 0.27 + i * 1.5) * 0.08) % 1) * h;
-    const r = (34 + (i % 4) * 26) * (1 + climax * 0.3 + energy * 0.12);
+    const px = ((i * 0.173 + phase * 0.05 + Math.sin(phase * 0.65 + i) * 0.09) % 1) * w;
+    const py = ((i * 0.241 + Math.cos(phase * 0.55 + i * 1.5) * 0.11) % 1) * h;
+    const r = (36 + (i % 4) * 26) * (1 + climax * 0.32 + energy * 0.14);
     const gr = ctx.createRadialGradient(px, py, 0, px, py, r);
-    gr.addColorStop(0, rgba(i % 2 === 0 ? c.acc : c.prim, 0.22 + climax * 0.24));
+    gr.addColorStop(0, rgba(i % 2 === 0 ? brightAcc : brightPrim, 0.28 + climax * 0.24));
     gr.addColorStop(1, rgba(c.prim, 0));
     ctx.fillStyle = gr;
     ctx.beginPath();
@@ -556,50 +595,61 @@ const drawGoldenRecord: EffectDraw = (ctx, w, h, phase, climax, energy, c) => {
 
 const drawSynthHorizon: EffectDraw = (ctx, w, h, phase, climax, energy, c) => {
   const horizonY = h * 0.56;
+  const brightAcc = hi(c.acc, 0.42);
+  const brightPrim = hi(c.prim, 0.38);
   ctx.save();
-  const sunR = Math.min(w, h) * (0.21 + climax * 0.04 + energy * 0.02);
-  const sunGrad = ctx.createRadialGradient(w * 0.5, horizonY - sunR * 0.2, 0, w * 0.5, horizonY, sunR * 1.7);
-  sunGrad.addColorStop(0, rgba(c.acc, 0.38 + climax * 0.3));
-  sunGrad.addColorStop(0.55, rgba(c.prim, 0.32 + climax * 0.25));
+  const sunR = Math.min(w, h) * (0.21 + Math.sin(phase * 1.6) * 0.012 + climax * 0.04 + energy * 0.025);
+  const sunGrad = ctx.createRadialGradient(w * 0.5, horizonY - sunR * 0.2, 0, w * 0.5, horizonY, sunR * 1.75);
+  sunGrad.addColorStop(0, rgba(brightAcc, 0.46 + climax * 0.3));
+  sunGrad.addColorStop(0.55, rgba(brightPrim, 0.36 + climax * 0.25));
   sunGrad.addColorStop(1, rgba(c.deep, 0));
   ctx.fillStyle = sunGrad;
   ctx.beginPath();
-  ctx.arc(w * 0.5, horizonY, sunR * 1.7, 0, Math.PI * 2);
+  ctx.arc(w * 0.5, horizonY, sunR * 1.75, 0, Math.PI * 2);
   ctx.fill();
 
-  // Wireframe mountain peaks silhouette on horizon
+  // Twinkling twilight synth stars above horizon
+  for (let s = 0; s < 22; s++) {
+    const sx = ((s * 0.137 + phase * 0.025) % 1) * w;
+    const sy = ((s * 0.193) % 0.48) * h;
+    const tw = 0.4 + 0.6 * Math.abs(Math.sin(phase * 2.2 + s * 1.7));
+    ctx.fillStyle = rgba(brightAcc, tw * (0.35 + climax * 0.4));
+    ctx.fillRect(sx, sy, 2.2, 2.2);
+  }
+
+  // Gently scrolling wireframe synth mountain ridge on horizon
   ctx.beginPath();
   ctx.moveTo(0, horizonY);
-  const peaks = 14;
+  const peaks = 18;
   for (let i = 0; i <= peaks; i++) {
     const mx = (i / peaks) * w;
-    const mh = Math.abs(Math.sin(i * 1.9 + 0.7)) * h * (0.1 + climax * 0.03);
+    const mh = Math.abs(Math.sin(i * 1.35 + phase * 0.55)) * h * (0.095 + climax * 0.04 + energy * 0.02);
     ctx.lineTo(mx, horizonY - mh);
   }
   ctx.lineTo(w, horizonY);
   ctx.closePath();
-  ctx.fillStyle = rgba(c.deep, 0.8);
+  ctx.fillStyle = rgba(c.deep, 0.78);
   ctx.fill();
-  ctx.strokeStyle = rgba(c.acc, 0.4 + climax * 0.4);
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = rgba(brightAcc, 0.52 + climax * 0.4);
+  ctx.lineWidth = 2.2;
   ctx.stroke();
 
-  // Outrun perspective laser grid
-  ctx.strokeStyle = rgba(c.prim, 0.3 + climax * 0.4);
-  ctx.lineWidth = 1.3 + climax;
-  const vanishX = w * 0.5;
+  // Outrun perspective laser grid with scrolling horizon lines
+  ctx.strokeStyle = rgba(brightPrim, 0.34 + climax * 0.4);
+  ctx.lineWidth = 1.4 + climax;
+  const vanishX = w * 0.5 + Math.sin(phase * 0.5) * w * 0.03;
   for (let i = -14; i <= 14; i++) {
     const spread = i / 14;
     ctx.beginPath();
     ctx.moveTo(vanishX + spread * w * 0.09, horizonY);
-    ctx.lineTo(vanishX + spread * w * 1.45, h);
+    ctx.lineTo(w * 0.5 + spread * w * 1.45, h);
     ctx.stroke();
   }
-  for (let i = 0; i < 11; i++) {
-    const t = (i / 11 + phase * 0.48) % 1;
+  for (let i = 0; i < 12; i++) {
+    const t = (i / 12 + phase * 0.72) % 1;
     const eased = t * t;
     const y = horizonY + eased * (h - horizonY);
-    ctx.strokeStyle = rgba(c.acc, (0.28 + climax * 0.42) * (0.3 + eased * 0.7));
+    ctx.strokeStyle = rgba(brightAcc, (0.34 + climax * 0.44) * (0.3 + eased * 0.7));
     ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(w, y);
@@ -612,55 +662,59 @@ const drawKineticPrism: EffectDraw = (ctx, w, h, phase, climax, energy, c) => {
   const cx = w * 0.5;
   const cy = h * 0.5;
   const maxR = Math.hypot(w, h) * 0.55;
+  const brightPrim = hi(c.prim, 0.4);
+  const brightAcc = hi(c.acc, 0.4);
   ctx.save();
 
   // Nested orbiting wireframe crystals
   for (let k = 0; k < 3; k++) {
-    const r = Math.min(w, h) * (0.24 + k * 0.14) * (1 + energy * 0.08);
-    drawPolygon(ctx, cx, cy, r, 6, phase * (k % 2 === 0 ? 0.55 : -0.45));
-    ctx.strokeStyle = rgba(k % 2 === 0 ? c.acc : c.prim, 0.26 + climax * 0.36);
-    ctx.lineWidth = 2 + climax * 1.5;
+    const r = Math.min(w, h) * (0.28 + k * 0.15) * (1 + energy * 0.1);
+    drawPolygon(ctx, cx, cy, r, 6, phase * (k % 2 === 0 ? 0.85 : -0.7));
+    ctx.strokeStyle = rgba(k % 2 === 0 ? brightAcc : brightPrim, 0.34 + climax * 0.38);
+    ctx.lineWidth = 2.2 + climax * 1.6;
     ctx.stroke();
   }
 
   // Shockwave rings
-  const rings = climax > 0.08 ? 6 : 3;
+  const rings = climax > 0.08 ? 6 : 4;
   for (let i = 0; i < rings; i++) {
-    const t = (phase * 0.38 + i / rings) % 1;
-    const r = t * maxR * (0.78 + climax * 0.3);
+    const t = (phase * 0.52 + i / rings) % 1;
+    const r = t * maxR * (0.82 + climax * 0.3);
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.strokeStyle = rgba(i % 2 === 0 ? c.prim : c.acc, (1 - t) * (0.28 + climax * 0.46 + energy * 0.14));
-    ctx.lineWidth = 2 + (1 - t) * (2.5 + climax * 4.5);
+    ctx.strokeStyle = rgba(i % 2 === 0 ? brightPrim : brightAcc, (1 - t) * (0.34 + climax * 0.46 + energy * 0.16));
+    ctx.lineWidth = 2.2 + (1 - t) * (2.6 + climax * 4.5);
     ctx.stroke();
   }
   ctx.restore();
 };
 
 const drawAnimeSpark: EffectDraw = (ctx, w, h, phase, climax, energy, c) => {
+  const brightPrim = hi(c.prim, 0.42);
+  const brightAcc = hi(c.acc, 0.44);
   ctx.save();
   for (let r = 0; r < 3; r++) {
     ctx.beginPath();
     const base = h * (0.22 + r * 0.28);
-    const amp = h * (0.06 + climax * 0.09 + energy * 0.04);
+    const amp = h * (0.065 + climax * 0.095 + energy * 0.045);
     for (let x = 0; x <= w; x += Math.max(20, w / 30)) {
-      const y = base + Math.sin(x * 0.0055 + phase * (1.8 + r * 0.55) + r * 2) * amp;
+      const y = base + Math.sin(x * 0.0055 + phase * (2.1 + r * 0.6) + r * 2) * amp;
       if (x === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
-    ctx.strokeStyle = rgba(r % 2 === 0 ? c.prim : c.acc, 0.28 + climax * 0.38);
-    ctx.lineWidth = 2.6 + climax * 2.8;
+    ctx.strokeStyle = rgba(r % 2 === 0 ? brightPrim : brightAcc, 0.36 + climax * 0.38);
+    ctx.lineWidth = 2.8 + climax * 2.8;
     ctx.stroke();
   }
 
-  const count = climax > 0.1 ? 30 : 16;
+  const count = climax > 0.1 ? 32 : 20;
   for (let i = 0; i < count; i++) {
-    const px = ((i * 0.147 + phase * (0.06 + (i % 4) * 0.025)) % 1.05 - 0.025) * w;
-    const py = ((i * 0.293 + Math.sin(phase * 1.15 + i) * 0.06) % 1) * h;
-    const twinkle = 0.45 + 0.55 * Math.abs(Math.sin(phase * 2.5 + i * 1.9));
-    const sz = (10 + (i % 4) * 8) * twinkle * (1 + climax * 0.55);
-    drawStar(ctx, px, py, sz, sz * 0.24, 4, phase * 0.7 + i);
-    ctx.fillStyle = rgba(i % 3 === 0 ? c.acc : c.prim, (0.3 + climax * 0.48) * twinkle);
+    const px = ((i * 0.147 + phase * (0.1 + (i % 4) * 0.035)) % 1.05 - 0.025) * w;
+    const py = ((i * 0.293 + Math.sin(phase * 1.4 + i) * 0.07) % 1) * h;
+    const twinkle = 0.48 + 0.52 * Math.abs(Math.sin(phase * 2.8 + i * 1.9));
+    const sz = (11 + (i % 4) * 8) * twinkle * (1 + climax * 0.55);
+    drawStar(ctx, px, py, sz, sz * 0.24, 4, phase * 0.95 + i);
+    ctx.fillStyle = rgba(i % 3 === 0 ? brightAcc : brightPrim, (0.38 + climax * 0.48) * twinkle);
     ctx.fill();
   }
   ctx.restore();
@@ -670,61 +724,64 @@ const drawMonolithBass: EffectDraw = (ctx, w, h, phase, climax, energy, c) => {
   ctx.save();
   const cx = w * 0.5;
   const cy = h * 0.5;
-  const bars = 28;
+  const brightPrim = hi(c.prim, 0.42);
+  const brightAcc = hi(c.acc, 0.4);
+  const bars = 32;
   const stepW = w / bars;
-  const maxBarH = h * (0.18 + climax * 0.28 + energy * 0.22);
+  const maxBarH = h * (0.24 + climax * 0.3 + energy * 0.26);
 
   for (let i = 0; i < bars; i++) {
     const wave =
-      Math.abs(Math.sin(phase * 2.1 + i * 0.44)) * 0.65 +
-      Math.abs(Math.cos(phase * 1.35 - i * 0.25)) * 0.35;
-    const bh = 12 + wave * maxBarH;
-    const x = i * stepW + stepW * 0.25;
-    ctx.fillStyle = rgba(i % 3 === 0 ? c.prim : c.acc, 0.18 + climax * 0.3);
+      Math.abs(Math.sin(phase * 2.5 + i * 0.44)) * 0.65 +
+      Math.abs(Math.cos(phase * 1.6 - i * 0.25)) * 0.35;
+    const bh = 18 + wave * maxBarH;
+    const x = i * stepW + stepW * 0.24;
+    ctx.fillStyle = rgba(i % 3 === 0 ? brightPrim : brightAcc, 0.24 + climax * 0.32 + energy * 0.1);
     ctx.fillRect(x, cy - bh * 0.5, Math.max(3, stepW * 0.44), bh);
   }
 
-  if (climax > 0.08) {
-    for (let r = 0; r < 2; r++) {
-      const t = (phase * 0.7 + r * 0.5) % 1;
-      const rad = t * Math.min(w, h) * 0.7;
-      ctx.beginPath();
-      ctx.arc(cx, cy, rad, 0, Math.PI * 2);
-      ctx.strokeStyle = rgba(r === 0 ? c.prim : c.acc, (1 - t) * climax * 0.52);
-      ctx.lineWidth = 3;
-      ctx.stroke();
-    }
+  const ringCount = climax > 0.08 ? 3 : 2;
+  for (let r = 0; r < ringCount; r++) {
+    const t = (phase * (0.55 + climax * 0.35) + r / ringCount) % 1;
+    const rad = t * Math.hypot(w, h) * 0.62;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    ctx.strokeStyle = rgba(r % 2 === 0 ? brightPrim : brightAcc, (1 - t) * (0.24 + climax * 0.42 + energy * 0.16));
+    ctx.lineWidth = 2.5 + climax * 1.5;
+    ctx.stroke();
   }
   ctx.restore();
 };
 
 const drawNordicFrost: EffectDraw = (ctx, w, h, phase, climax, energy, c) => {
   ctx.save();
-  // Soft Arctic Aurora curtains across upper canvas
+  const brightPrim = hi(c.prim, 0.42);
+  const brightAcc = hi(c.acc, 0.45);
+  // Flowing Arctic Aurora curtains across upper canvas
   for (let b = 0; b < 3; b++) {
     ctx.beginPath();
-    const y0 = h * (0.22 + b * 0.18);
-    const amp = h * (0.06 + climax * 0.07 + energy * 0.03);
-    for (let x = 0; x <= w; x += Math.max(24, w / 28)) {
-      const y = y0 + Math.sin(x * 0.004 + phase * (0.9 + b * 0.35) + b) * amp;
+    const y0 = h * (0.2 + b * 0.2);
+    const amp = h * (0.075 + climax * 0.075 + energy * 0.04);
+    for (let x = 0; x <= w; x += Math.max(20, w / 30)) {
+      const y = y0 + Math.sin(x * 0.0045 + phase * (1.25 + b * 0.4) + b) * amp;
       if (x === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
-    ctx.strokeStyle = rgba(b % 2 === 0 ? c.prim : c.acc, 0.2 + climax * 0.26);
-    ctx.lineWidth = 30 + climax * 26;
+    ctx.strokeStyle = rgba(b % 2 === 0 ? brightPrim : brightAcc, 0.26 + climax * 0.28);
+    ctx.lineWidth = 34 + climax * 26;
     ctx.lineCap = 'round';
     ctx.stroke();
   }
 
-  // Rotating crystalline hexagons drifting calmly
-  const crystals = climax > 0.1 ? 26 : 15;
+  // Drifting rotating ice crystals
+  const crystals = climax > 0.1 ? 30 : 18;
   for (let i = 0; i < crystals; i++) {
-    const cx = (((i * 0.13 + Math.sin(phase * 0.4 + i) * 0.04) % 1) * w);
-    const cy = ((phase * (0.08 + (i % 3) * 0.03) + i * 0.17) % 1) * h;
-    const rad = 7 + (i % 4) * 5 + climax * 5;
-    drawPolygon(ctx, cx, cy, rad, 6, phase * 0.5 + i);
-    ctx.strokeStyle = rgba(c.acc, 0.3 + climax * 0.4);
-    ctx.lineWidth = 1.5;
+    const cx = (((i * 0.13 + Math.sin(phase * 0.65 + i) * 0.06) % 1.1 + 1.1) % 1.1 - 0.05) * w;
+    const cy = ((phase * (0.16 + (i % 3) * 0.045) + i * 0.17) % 1) * h;
+    const rad = 8 + (i % 4) * 5.5 + climax * 5;
+    drawPolygon(ctx, cx, cy, rad, 6, phase * 0.85 + i);
+    ctx.strokeStyle = rgba(brightAcc, 0.36 + climax * 0.4);
+    ctx.lineWidth = 1.6;
     ctx.stroke();
   }
   ctx.restore();
@@ -798,10 +855,9 @@ export function SongEffectLayer({
 
     let width = 1280;
     let height = 720;
-    let phase = 0;
+    let phase = 0.6;
     let smoothClimax = climaxRef.current ?? 0;
     let frame = 0;
-    let timer = 0;
     let last = performance.now();
 
     const resize = (cssW: number, cssH: number) => {
@@ -823,12 +879,14 @@ export function SongEffectLayer({
       const cur = stateRef.current;
       if (!cur.active) return;
 
-      const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
       const targetClimax = climaxRef.current ?? 0;
-      smoothClimax = lerp(smoothClimax, targetClimax, cur.playing ? Math.min(1, dt * 3.5) : 0.08);
-      if (cur.playing && !cur.reduced) {
-        const speed = lerp(cur.spec.baseSpeed, cur.spec.climaxSpeed, smoothClimax);
+      smoothClimax = lerp(smoothClimax, targetClimax, cur.playing ? Math.min(1, dt * 4.2) : 0.08);
+      if (!cur.reduced) {
+        // Keep a tranquil ambient glide when paused so presets stay alive rather than frozen.
+        const motionFactor = cur.playing ? 1 : 0.24;
+        const speed = lerp(cur.spec.baseSpeed, cur.spec.climaxSpeed, smoothClimax) * motionFactor;
         phase += dt * speed;
       }
 
@@ -837,22 +895,22 @@ export function SongEffectLayer({
       ctx.clearRect(0, 0, cssW, cssH);
 
       const resolved = resolveThemeColors(cur.spec, cur.colors, cur.overridePalette);
-      const energy = energyRef?.current ?? 0;
+      const measuredEnergy = energyRef?.current ?? 0;
+      const energy =
+        measuredEnergy > 0.02
+          ? measuredEnergy
+          : cur.playing
+            ? 0.16 + 0.14 * Math.sin(phase * 2.2) ** 2
+            : 0.05;
       EFFECT_RENDERERS[cur.spec.id](ctx, cssW, cssH, phase, smoothClimax, energy, resolved);
 
-      if (cur.playing && !cur.reduced && !document.hidden) {
-        timer = window.setTimeout(
-          () => {
-            timer = 0;
-            if (!document.hidden) frame = requestAnimationFrame(drawFrame);
-          },
-          Math.max(0, now + FRAME_MS - 4 - performance.now()),
-        );
+      if (!cur.reduced && !document.hidden) {
+        frame = requestAnimationFrame(drawFrame);
       }
     };
 
     const wake = () => {
-      if (!frame && !timer && !document.hidden && stateRef.current.active) {
+      if (!frame && !document.hidden && stateRef.current.active) {
         last = performance.now();
         frame = requestAnimationFrame(drawFrame);
       }
@@ -875,7 +933,6 @@ export function SongEffectLayer({
 
     return () => {
       cancelAnimationFrame(frame);
-      clearTimeout(timer);
       ro.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
       canvas.width = 1;
@@ -891,7 +948,7 @@ export function SongEffectLayer({
       <div
         className="absolute inset-0"
         style={{
-          background: `radial-gradient(ellipse at 50% 50%, rgb(0 0 0 / 0.14) 0%, ${rgbCss(colors.deep, 0.36)} 100%)`,
+          background: `radial-gradient(ellipse at 50% 50%, rgb(0 0 0 / 0.06) 0%, ${rgbCss(colors.deep, 0.24)} 100%)`,
         }}
       />
     </div>

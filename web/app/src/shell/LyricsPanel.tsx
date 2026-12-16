@@ -243,7 +243,7 @@ function LyricsView({
     // Reveal after Lit's first render and sheet injection so the font size doesn't jump.
     if (full) {
       el.style.opacity = '0';
-      el.style.transform = 'translate3d(18px, 0, 0)';
+      el.style.transform = 'translate3d(12px, 0, 0)';
     }
     const onLineClick = (event: Event) => {
       const timestamp = (event as CustomEvent<{ timestamp: number }>).detail?.timestamp;
@@ -289,7 +289,7 @@ function LyricsView({
       if (full) {
         revealRaf = requestAnimationFrame(() => {
           if (unmounted.signal.aborted) return;
-          el.style.transition = 'opacity 0.24s ease-out, transform 0.36s var(--spring-soft)';
+          el.style.transition = 'opacity 0.2s ease-out, transform 0.28s var(--spring-soft)';
           el.style.opacity = '1';
           el.style.transform = 'translate3d(0px, 0px, 0px)';
         });
@@ -489,7 +489,7 @@ function LyricsView({
       />
       {/* A floating glass capsule over the lines, revealed with the provider
           picker on hover; the same control in the side panel and full screen. */}
-      <div className="liquid-glass pointer-events-none absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-pill p-1 opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100">
+      <div className="lyrics-glass pointer-events-none absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-pill p-1 opacity-0 translate-y-1.5 scale-[0.97] transition-[opacity,transform] duration-220 ease-[var(--spring-soft)] group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:translate-y-0 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:translate-y-0 focus-within:scale-100">
         <button
           type="button"
           className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
@@ -712,7 +712,7 @@ function ProviderPicker({
         className={
           full
             ? 'contents'
-            : 'liquid-glass relative flex items-center gap-1 rounded-pill p-1 opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100'
+            : 'lyrics-glass relative flex items-center gap-1 rounded-pill p-1 opacity-0 -translate-y-1 scale-[0.97] transition-[opacity,transform] duration-220 ease-[var(--spring-soft)] group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:translate-y-0 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:translate-y-0 focus-within:scale-100'
         }
       >
         <button
@@ -989,7 +989,7 @@ export function LyricsPanel({
                 translationOn={kineticTranslation}
                 translationTarget={translationTarget}
               />
-              <div className="liquid-glass pointer-events-none absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-pill p-1 opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100">
+              <div className="lyrics-glass pointer-events-none absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-pill p-1 opacity-0 translate-y-1.5 scale-[0.97] transition-[opacity,transform] duration-220 ease-[var(--spring-soft)] group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:translate-y-0 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:translate-y-0 focus-within:scale-100">
                 <button
                   type="button"
                   className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${

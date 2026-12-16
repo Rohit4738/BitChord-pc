@@ -33,8 +33,8 @@ function renderLineTokens(
     const shownCount = Math.min(full.length, Math.max(1, Math.ceil(full.length * Math.min(1, frame.lineProgress * 1.15))));
     return (
       <span>
-        <span className="text-white drop-shadow-[0_4px_20px_rgba(0,0,0,0.45)]">{full.slice(0, shownCount)}</span>
-        <span className="ml-0.5 inline-block h-[0.92em] w-[2.5px] align-[-0.1em] rounded-full bg-white animate-pulse" />
+        <span className="text-white drop-shadow-[0_4px_18px_rgba(0,0,0,0.4)]">{full.slice(0, shownCount)}</span>
+        <span className="ml-0.5 inline-block h-[0.9em] w-[2.5px] align-[-0.1em] rounded-full bg-white animate-[bc-caret_0.9s_ease-in-out_infinite]" />
         <span className="text-white/22">{full.slice(shownCount)}</span>
       </span>
     );
@@ -54,25 +54,28 @@ function renderLineTokens(
   return wordList.map((token, idx) => {
     const sung = idx < frame.activeWordIndex;
     const current = idx === frame.activeWordIndex;
-    const activeScale =
-      current && (mode === 'kinetic' || mode === 'popup')
-        ? bestPartActive
-          ? 'scale-[1.1]'
-          : 'scale-[1.05]'
-        : 'scale-100';
+    const activeMotion = current
+      ? mode === 'glitch'
+        ? 'scale-[1.06] -translate-y-[1.5px] skew-x-[-4deg]'
+        : mode === 'spotlight'
+          ? 'scale-[1.04] -translate-y-[1.5px]'
+          : bestPartActive
+            ? 'scale-[1.12] -translate-y-[3px]'
+            : 'scale-[1.07] -translate-y-[2px]'
+      : 'scale-100 translate-y-0';
 
     const tintClass = sung
       ? 'text-white/95'
       : current
         ? mode === 'glitch'
-          ? 'text-white drop-shadow-[0_0_18px_rgba(0,235,255,0.6)]'
-          : 'text-white drop-shadow-[0_4px_24px_rgba(255,255,255,0.35)]'
+          ? 'text-white drop-shadow-[-2px_0_rgba(0,235,255,0.75)] [text-shadow:2px_0_rgba(255,36,138,0.75)]'
+          : 'text-white drop-shadow-[0_4px_20px_rgba(255,255,255,0.38)]'
         : 'text-white/42';
 
     return (
       <span
         key={idx}
-        className={`inline-block whitespace-pre-wrap origin-bottom transition-[transform,color] duration-150 ease-out ${activeScale} ${tintClass}`}
+        className={`inline-block whitespace-pre-wrap origin-bottom transition-[transform,color] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${activeMotion} ${tintClass}`}
       >
         {token}
       </span>
@@ -83,17 +86,17 @@ function renderLineTokens(
 function entryAnimationStyle(mode: KineticMode, index: number): React.CSSProperties {
   switch (mode) {
     case 'popup':
-      return { animation: 'bc-lyric-pop 0.36s cubic-bezier(0.22, 1, 0.36, 1) both' };
+      return { animation: 'bc-lyric-pop 0.25s cubic-bezier(0.22, 1.25, 0.36, 1) both' };
     case 'kinetic':
       return {
-        animation: `${index % 2 === 0 ? 'bc-lyric-kinetic-l' : 'bc-lyric-kinetic-r'} 0.34s cubic-bezier(0.2, 0.9, 0.25, 1) both`,
+        animation: `${index % 2 === 0 ? 'bc-lyric-kinetic-l' : 'bc-lyric-kinetic-r'} 0.27s cubic-bezier(0.2, 0.95, 0.25, 1) both`,
       };
     case 'glitch':
-      return { animation: 'bc-lyric-glitch 0.32s steps(6, end) both' };
+      return { animation: 'bc-lyric-glitch 0.25s cubic-bezier(0.2, 0.9, 0.3, 1) both' };
     case 'spotlight':
-      return { animation: 'bc-lyric-spotlight 0.38s ease-out both' };
+      return { animation: 'bc-lyric-spotlight 0.27s cubic-bezier(0.22, 1, 0.36, 1) both' };
     case 'typewriter':
-      return { animation: 'fade-in 0.2s ease-out both' };
+      return { animation: 'bc-lyric-typewriter 0.22s ease-out both' };
   }
 }
 
@@ -258,11 +261,16 @@ export function KineticLyricsStage({
         : 'text-[clamp(30px,3.8vw,54px)] leading-[1.14]';
 
   return (
-    <div className={`relative flex min-h-0 flex-1 flex-col ${containerJustify} ${alignClass} px-3 select-none`}>
+    <div
+      key={`${mode}-${placement}`}
+      className={`relative flex min-h-0 flex-1 flex-col ${containerJustify} ${alignClass} px-3 select-none animate-[bc-stage-enter_0.26s_var(--spring-soft)_both]`}
+    >
       {/* Previous lyric teaser (shown calmly in spotlight / right / center modes) */}
       {mode === 'spotlight' && frame.prevLine && (
         <button
+          key={`prev-${frame.prevLine.timeMs}`}
           type="button"
+          style={{ animation: 'bc-lyric-teaser-in 0.24s var(--spring-soft) both' }}
           onClick={() => usePlayer.getState().seek(frame.prevLine!.timeMs / 1000)}
           className="mb-3 max-w-[min(800px,92%)] cursor-pointer truncate text-[clamp(17px,1.7vw,24px)] font-semibold text-white/30 transition-colors hover:text-white/55"
         >
@@ -277,12 +285,12 @@ export function KineticLyricsStage({
           type="button"
           style={entryAnimationStyle(mode, frame.activeIndex)}
           onClick={() => usePlayer.getState().seek(active.timeMs / 1000)}
-          className={`group max-w-[min(860px,94%)] cursor-pointer rounded-[22px] font-bold tracking-[-0.02em] transition-transform duration-200 ${
+          className={`group max-w-[min(860px,94%)] cursor-pointer rounded-[22px] font-bold tracking-[-0.02em] will-change-[transform,opacity] transition-transform duration-200 ${
             mode === 'popup'
-              ? 'bg-black/28 px-7 py-4 shadow-[0_14px_40px_rgba(0,0,0,0.38)] ring-1 ring-white/14 [backdrop-filter:blur(22px)_saturate(1.4)]'
+              ? 'bg-white/[0.045] px-7 py-3.5 shadow-[0_6px_22px_rgba(0,0,0,0.16)] ring-1 ring-white/[0.08] [backdrop-filter:blur(8px)_saturate(1.12)]'
               : mode === 'kinetic'
-                ? 'px-3 py-1 drop-shadow-[0_8px_32px_rgba(0,0,0,0.55)]'
-                : 'px-2 py-1 drop-shadow-[0_6px_26px_rgba(0,0,0,0.48)]'
+                ? 'px-3 py-1 drop-shadow-[0_8px_28px_rgba(0,0,0,0.5)]'
+                : 'px-2 py-1 drop-shadow-[0_6px_24px_rgba(0,0,0,0.44)]'
           } ${bestPartActive && mode === 'kinetic' ? 'scale-[1.03]' : ''} ${titleSizeClass}`}
         >
           <div>{renderLineTokens(active, frame, mode, bestPartActive)}</div>
@@ -298,8 +306,11 @@ export function KineticLyricsStage({
           )}
         </button>
       ) : (
-        <div className="flex items-center gap-2 rounded-pill bg-white/10 px-4 py-2 type-title-3 text-white/65 [backdrop-filter:blur(16px)]">
-          <span className="size-2 animate-pulse rounded-full bg-white/75" />
+        <div
+          style={{ animation: 'bc-stage-enter 0.26s var(--spring-soft) both' }}
+          className="flex items-center gap-2 rounded-pill bg-white/[0.045] px-4 py-2 type-title-3 text-white/70 ring-1 ring-white/[0.07] [backdrop-filter:blur(8px)]"
+        >
+          <span className="size-2 animate-pulse rounded-full bg-white/80" />
           <span>{frame.nextLine ? 'Instrumental…' : 'Listening…'}</span>
         </div>
       )}
@@ -307,7 +318,9 @@ export function KineticLyricsStage({
       {/* Upcoming lyric teaser */}
       {frame.nextLine && (
         <button
+          key={`next-${frame.nextLine.timeMs}`}
           type="button"
+          style={{ animation: 'bc-lyric-teaser-in 0.26s var(--spring-soft) both' }}
           onClick={() => usePlayer.getState().seek(frame.nextLine!.timeMs / 1000)}
           className={`mt-4 max-w-[min(780px,88%)] cursor-pointer truncate font-semibold transition-colors hover:text-white/75 ${
             mode === 'spotlight'

@@ -14,7 +14,11 @@ export function SidePanel({ suppressed = false }: { suppressed?: boolean }) {
 
   return (
     <aside
-      className="absolute inset-y-0 right-0 z-(--z-web-chrome) flex w-(--side-panel-width) animate-slide-in flex-col glass-material shadow-glass will-change-transform [contain:layout_style] max-sm:w-full"
+      className={`absolute inset-y-0 right-0 z-(--z-web-chrome) flex w-(--side-panel-width) animate-slide-in flex-col shadow-glass will-change-transform [contain:layout_style] max-sm:w-full ${
+        panel === 'lyrics'
+          ? 'bg-page/48 [backdrop-filter:blur(12px)_saturate(135%)]'
+          : 'glass-material'
+      }`}
       aria-label={panel === 'up-next' ? 'Up Next' : 'Lyrics'}
     >
       {panel === 'up-next' ? (
