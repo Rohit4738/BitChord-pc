@@ -13,7 +13,7 @@ import {
 } from '@/lib/meshPalette';
 import { useReducedMotion } from './reducedMotion';
 import { resolveThemeColors, SongEffectLayer } from './SongEffectLayer';
-import type { SongThemeSpec } from './songThemes';
+import type { SongThemePalette, SongThemeSpec } from './songThemes';
 
 const FRAME_MS = 1000 / 30;
 const FADE_MS = 1400;
@@ -286,6 +286,7 @@ export function MeshBackdrop({
   paused = false,
   variant = 'simple',
   themeSpec = null,
+  themeOverridePalette,
   climaxRef,
   energyRef,
 }: {
@@ -298,6 +299,8 @@ export function MeshBackdrop({
   variant?: 'simple' | 'glassy';
   /** Active custom song/genre theme preset (blends shader colours & enables SongEffectLayer). */
   themeSpec?: SongThemeSpec | null;
+  /** Optional curated per-song palette override (e.g. GTAVI magenta/sunset/violet). */
+  themeOverridePalette?: SongThemePalette;
   /** Ref holding normalized 0..1 Best Part climax level for smooth GPU speed-up. */
   climaxRef?: React.RefObject<number>;
   /** Ref holding live normalized 0..1 audio RMS pulse. */
@@ -311,6 +314,8 @@ export function MeshBackdrop({
   animateRef.current = animate;
   const themeSpecRef = useRef(themeSpec);
   themeSpecRef.current = themeSpec;
+  const overrideRef = useRef(themeOverridePalette);
+  overrideRef.current = themeOverridePalette;
 
   const [trio, setTrio] = useState<BackdropTrio>(() => initialTrioFor(artworkUrl));
   const [generation, setGeneration] = useState(0);
@@ -412,8 +417,9 @@ export function MeshBackdrop({
         s.fadeStart = -Infinity;
       }
       const spec = themeSpecRef.current;
-      const drawA = spec ? resolveThemeColors(spec, s.trioA) : s.trioA;
-      const drawB = spec ? resolveThemeColors(spec, s.trioB) : s.trioB;
+      const ov = overrideRef.current;
+      const drawA = spec ? resolveThemeColors(spec, s.trioA, ov) : s.trioA;
+      const drawB = spec ? resolveThemeColors(spec, s.trioB, ov) : s.trioB;
       const climax = climaxRef?.current ?? 0;
       const energy = energyRef?.current ?? 0;
       const boost = Math.min(1, climax * 0.85 + energy * 0.3);
@@ -486,6 +492,7 @@ export function MeshBackdrop({
           <SongEffectLayer
             spec={themeSpec}
             colors={trio}
+            overridePalette={themeOverridePalette}
             playing={playing && !paused}
             active={active}
             climaxRef={climaxRef}
@@ -496,7 +503,7 @@ export function MeshBackdrop({
     );
   }
 
-  const effectiveTrio = themeSpec ? resolveThemeColors(themeSpec, trio) : trio;
+  const effectiveTrio = themeSpec ? resolveThemeColors(themeSpec, trio, themeOverridePalette) : trio;
 
   return (
     <div
@@ -514,6 +521,7 @@ export function MeshBackdrop({
         <SongEffectLayer
           spec={themeSpec}
           colors={trio}
+          overridePalette={themeOverridePalette}
           playing={playing && !paused}
           active={active}
           climaxRef={climaxRef}

@@ -23,7 +23,9 @@ import { setKaraokeSingable, useKaraoke } from '@/playback/karaoke/store';
 import { getAudio, getPlayhead, usePlayer } from '@/state/player';
 import { toast } from '@/state/toast';
 import { KaraokeControl, KaraokeNote } from './KaraokeControl';
+import { KineticLyricsStage } from './KineticLyricsStage';
 import { LyricsSettings } from './LyricsSettings';
+import type { ConcreteLyricEffectStyle, ConcreteLyricPlacement } from './songThemes';
 
 type AmLyricsElement = HTMLElement & {
   currentTime: number;
@@ -849,6 +851,9 @@ export function LyricsPanel({
   noBlur = false,
   darkSurface = false,
   immersive = false,
+  kineticStyle = 'scroll',
+  placement = 'right',
+  bestPartActive = false,
 }: {
   variant?: 'panel' | 'full';
   deferMs?: number;
@@ -858,8 +863,21 @@ export function LyricsPanel({
   darkSurface?: boolean;
   /** Enlarged centered stage presentation inside immersive fullscreen lyrics mode. */
   immersive?: boolean;
+  /** Rendering choreography for fullscreen lyrics ('scroll' uses Apple Music scroll, others use kinetic stage). */
+  kineticStyle?: ConcreteLyricEffectStyle;
+  /** Fullscreen placement hint when rendering kinetic styles. */
+  placement?: ConcreteLyricPlacement;
+  /** Boosts kinetic highlight scale during Best Part windows. */
+  bestPartActive?: boolean;
 }) {
   const lyrics = useLyrics();
+  const nowPlayingTrack = usePlayer((s) => s.nowPlaying);
+  const offsetMap = useLyricsSettings((s) => s.offsets);
+  const setOffset = useLyricsSettings((s) => s.setOffset);
+  const translationTarget = useLyricsSettings((s) => s.translationTarget);
+  const [kineticTranslation, setKineticTranslation] = useState(false);
+  const [kineticShareOpen, setKineticShareOpen] = useState(false);
+  const [kineticSelectedLines, setKineticSelectedLines] = useState<number[]>([]);
   const hasTrack = usePlayer((s) => s.nowPlaying !== null);
   const videoId = usePlayer((s) => s.nowPlaying?.videoId ?? '');
   const status = usePlayer((s) => s.status);
@@ -959,15 +977,106 @@ export function LyricsPanel({
         </div>
       ) : displayResult ? (
         mountReady ? (
-          <LyricsView
-            ttml={displayResult.ttml}
-            full={full}
-            trackId={displayVideoId}
-            paused={paused || holdingPrevious}
-            noBlur={noBlur}
-            hasCanvas={Boolean(canvas)}
-            darkSurface={darkSurface}
-          />
+          full && kineticStyle !== 'scroll' ? (
+            <div className="relative flex min-h-0 flex-1 flex-col">
+              <KineticLyricsStage
+                ttml={displayResult.ttml}
+                trackId={displayVideoId}
+                mode={kineticStyle}
+                placement={placement}
+                paused={paused || holdingPrevious}
+                bestPartActive={bestPartActive}
+                translationOn={kineticTranslation}
+                translationTarget={translationTarget}
+              />
+              <div className="liquid-glass pointer-events-none absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-pill p-1 opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100">
+                <button
+                  type="button"
+                  className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
+                    kineticTranslation ? 'bg-quinary text-primary' : 'text-secondary hover:bg-quinary hover:text-primary'
+                  }`}
+                  title="Translate"
+                  aria-label="Translate"
+                  aria-pressed={kineticTranslation}
+                  onClick={() => setKineticTranslation((v) => !v)}
+                >
+                  <Languages size={17} />
+                </button>
+                {displayVideoId && (
+                  <div className="flex items-center gap-0.5 border-l border-white/12 pl-1">
+                    <button
+                      type="button"
+                      onClick={() => setOffset(displayVideoId, (offsetMap[displayVideoId] ?? 0) - 250)}
+                      className="grid size-7 place-items-center rounded-full text-secondary hover:bg-quinary hover:text-primary"
+                      title="Lyrics earlier (-0.25s)"
+                    >
+                      <Minus size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOffset(displayVideoId, 0)}
+                      className={`min-w-10 rounded-full px-1.5 py-0.5 text-[11px] font-medium tabular-nums ${
+                        (offsetMap[displayVideoId] ?? 0) !== 0 ? 'bg-quinary text-primary' : 'text-tertiary hover:text-secondary'
+                      }`}
+                    >
+                      {(offsetMap[displayVideoId] ?? 0) === 0
+                        ? 'Sync'
+                        : `${(offsetMap[displayVideoId] ?? 0) > 0 ? '+' : ''}${((offsetMap[displayVideoId] ?? 0) / 1000).toFixed(2)}s`}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOffset(displayVideoId, (offsetMap[displayVideoId] ?? 0) + 250)}
+                      className="grid size-7 place-items-center rounded-full text-secondary hover:bg-quinary hover:text-primary"
+                      title="Lyrics later (+0.25s)"
+                    >
+                      <Plus size={13} />
+                    </button>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  className="grid size-9 place-items-center rounded-pill text-secondary transition-[background-color,color,scale] hover:bg-quinary hover:text-primary active:scale-95"
+                  title="Share Lyrics Card PNG"
+                  aria-label="Share Lyrics Card"
+                  onClick={() => {
+                    setKineticSelectedLines([]);
+                    setKineticShareOpen(true);
+                  }}
+                >
+                  <Share2 size={16} />
+                </button>
+              </div>
+              {kineticShareOpen && nowPlayingTrack && (
+                <LyricsShareModal
+                  ttml={displayResult.ttml}
+                  title={nowPlayingTrack.title}
+                  artist={nowPlayingTrack.artist}
+                  artworkUrl={nowPlayingTrack.artworkUrl}
+                  selected={kineticSelectedLines}
+                  onToggle={(idx) =>
+                    setKineticSelectedLines((prev) =>
+                      prev.includes(idx)
+                        ? prev.filter((i) => i !== idx)
+                        : prev.length >= 5
+                          ? [...prev.slice(1), idx]
+                          : [...prev, idx],
+                    )
+                  }
+                  onClose={() => setKineticShareOpen(false)}
+                />
+              )}
+            </div>
+          ) : (
+            <LyricsView
+              ttml={displayResult.ttml}
+              full={full}
+              trackId={displayVideoId}
+              paused={paused || holdingPrevious}
+              noBlur={noBlur}
+              hasCanvas={Boolean(canvas)}
+              darkSurface={darkSurface}
+            />
+          )
         ) : (
           <div className="min-h-0 flex-1" />
         )

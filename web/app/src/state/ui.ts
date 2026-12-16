@@ -1,5 +1,10 @@
 import { create } from 'zustand';
-import { SONG_THEME_SPECS, type SongThemeSelection } from '@/shell/songThemes';
+import {
+  SONG_THEME_SPECS,
+  type LyricEffectStyle,
+  type LyricPlacement,
+  type SongThemeSelection,
+} from '@/shell/songThemes';
 
 export type SidePanel = 'up-next' | 'lyrics' | null;
 export type FullScreenPanel = 'lyrics' | 'queue' | null;
@@ -21,10 +26,12 @@ interface UiState {
   /** Custom kinetic song/genre background theme ('auto' matches playing song, 'off' uses standard backdrop). */
   fullScreenFx: SongThemeSelection;
   setFullScreenFx: (fx: SongThemeSelection) => void;
-  /** Distraction-free centered fullscreen lyrics stage mode. */
-  immersiveLyrics: boolean;
-  setImmersiveLyrics: (on: boolean) => void;
-  toggleImmersiveLyrics: () => void;
+  /** Lyric animation effect ('auto' by song type, or scroll / popup / kinetic / typewriter / spotlight / glitch). */
+  lyricStyle: LyricEffectStyle;
+  setLyricStyle: (style: LyricEffectStyle) => void;
+  /** Where lyrics appear in fullscreen ('auto' by song type, or right / center / bottom / split). */
+  lyricPlacement: LyricPlacement;
+  setLyricPlacement: (placement: LyricPlacement) => void;
   /** Remembered right-hand column in the full-screen player; closed by default. */
   fullScreenPanel: FullScreenPanel;
   setFullScreenPanel: (panel: FullScreenPanel) => void;
@@ -66,7 +73,8 @@ const THEME_KEY = 'bitchord:theme';
 const FS_PANEL_KEY = 'bitchord:fs-panel';
 const FS_THEME_KEY = 'bitchord:fs-theme';
 const FS_FX_KEY = 'bitchord:fs-fx';
-const IMMERSIVE_LYRICS_KEY = 'bitchord:immersive-lyrics';
+const LYRIC_STYLE_KEY = 'bitchord:lyric-style';
+const LYRIC_PLACEMENT_KEY = 'bitchord:lyric-placement';
 const SIDEBAR_COLLAPSED_KEY = 'bitchord:sidebar-collapsed';
 
 function readInitialSidebarCollapsed(): boolean {
@@ -106,12 +114,36 @@ function readInitialFsFx(): SongThemeSelection {
   return 'auto';
 }
 
-function readInitialImmersiveLyrics(): boolean {
+function readInitialLyricStyle(): LyricEffectStyle {
   try {
-    return localStorage.getItem(IMMERSIVE_LYRICS_KEY) === 'true';
+    const v = localStorage.getItem(LYRIC_STYLE_KEY);
+    if (
+      v === 'auto' ||
+      v === 'scroll' ||
+      v === 'popup' ||
+      v === 'kinetic' ||
+      v === 'typewriter' ||
+      v === 'spotlight' ||
+      v === 'glitch'
+    ) {
+      return v;
+    }
   } catch {
-    return false;
+    // Ignore storage read failures.
   }
+  return 'auto';
+}
+
+function readInitialLyricPlacement(): LyricPlacement {
+  try {
+    const v = localStorage.getItem(LYRIC_PLACEMENT_KEY);
+    if (v === 'auto' || v === 'right' || v === 'center' || v === 'bottom' || v === 'split') {
+      return v;
+    }
+  } catch {
+    // Ignore storage read failures.
+  }
+  return 'auto';
 }
 const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
 
@@ -160,25 +192,24 @@ export const useUi = create<UiState>()((set) => ({
     }
     set({ fullScreenFx });
   },
-  immersiveLyrics: readInitialImmersiveLyrics(),
-  setImmersiveLyrics: (immersiveLyrics) => {
+  lyricStyle: readInitialLyricStyle(),
+  setLyricStyle: (lyricStyle) => {
     try {
-      localStorage.setItem(IMMERSIVE_LYRICS_KEY, String(immersiveLyrics));
+      localStorage.setItem(LYRIC_STYLE_KEY, lyricStyle);
     } catch {
       // Ignore storage write failures.
     }
-    set({ immersiveLyrics });
+    set({ lyricStyle });
   },
-  toggleImmersiveLyrics: () =>
-    set((s) => {
-      const next = !s.immersiveLyrics;
-      try {
-        localStorage.setItem(IMMERSIVE_LYRICS_KEY, String(next));
-      } catch {
-        // Ignore storage write failures.
-      }
-      return { immersiveLyrics: next };
-    }),
+  lyricPlacement: readInitialLyricPlacement(),
+  setLyricPlacement: (lyricPlacement) => {
+    try {
+      localStorage.setItem(LYRIC_PLACEMENT_KEY, lyricPlacement);
+    } catch {
+      // Ignore storage write failures.
+    }
+    set({ lyricPlacement });
+  },
   fullScreenPanel: readInitialFsPanel(),
   setFullScreenPanel: (fullScreenPanel) => {
     if (fullScreenPanel) localStorage.setItem(FS_PANEL_KEY, fullScreenPanel);

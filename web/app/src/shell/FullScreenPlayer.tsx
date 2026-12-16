@@ -33,7 +33,7 @@ import { Credits, PageLink, pageLink } from './Lcd';
 import { LyricsPanel, preloadLyricFont } from './LyricsPanel';
 import { MeshBackdrop } from './MeshBackdrop';
 import { albumPageFor } from './nowPlayingLinks';
-import { SONG_THEME_LIST, resolveSongTheme } from './songThemes';
+import { SONG_THEME_LIST, resolveLyricPlacement, resolveLyricStyle, resolveSongTheme } from './songThemes';
 import { UpNext } from './UpNext';
 import { MixWindowHighlight, NerdStats } from './NerdStats';
 import { QualityBadge } from './QualityBadge';
@@ -366,8 +366,10 @@ export function FullScreenPlayer() {
   const setFullScreenTheme = useUi((s) => s.setFullScreenTheme);
   const fullScreenFx = useUi((s) => s.fullScreenFx);
   const setFullScreenFx = useUi((s) => s.setFullScreenFx);
-  const immersiveLyrics = useUi((s) => s.immersiveLyrics);
-  const toggleImmersiveLyrics = useUi((s) => s.toggleImmersiveLyrics);
+  const lyricStyle = useUi((s) => s.lyricStyle);
+  const setLyricStyle = useUi((s) => s.setLyricStyle);
+  const lyricPlacement = useUi((s) => s.lyricPlacement);
+  const setLyricPlacement = useUi((s) => s.setLyricPlacement);
   const modalOpen = useUi((s) => s.modalDepth > 0);
   const panel = useUi((s) => s.fullScreenPanel);
   const setPanel = useUi((s) => s.setFullScreenPanel);
@@ -379,6 +381,7 @@ export function FullScreenPlayer() {
   const [idle, setIdle] = useState(false);
   const [volumeOpen, setVolumeOpen] = useState(false);
   const [fxAnchor, setFxAnchor] = useState<HTMLElement | null>(null);
+  const [lyricAnchor, setLyricAnchor] = useState<HTMLElement | null>(null);
   const [settled, setSettled] = useState(false);
   const [blurReady, setBlurReady] = useState(false);
   const [bestPartActive, setBestPartActive] = useState(false);
@@ -816,12 +819,18 @@ export function FullScreenPlayer() {
   // When a video plays, clicking Lyrics keeps the video full-screen (theater mode)
   // and slides a floating frosted-glass Lyrics panel over the right side. Songs keep the two-column or stage layout.
   const videoLyricsOpen = video && showLyrics;
-  const column = (!video && showLyrics) || showQueue;
-  const stageMode = !video && showLyrics && !showQueue && immersiveLyrics;
+  const effectiveLyricStyle = resolveLyricStyle(lyricStyle, songTheme);
+  const effectivePlacement = resolveLyricPlacement(lyricPlacement, songTheme);
+  const stageMode = !video && showLyrics && !showQueue && (effectivePlacement === 'center' || effectivePlacement === 'split');
+  const lowerThirdMode = !video && showLyrics && !showQueue && effectivePlacement === 'bottom';
+  const column = (!video && showLyrics && !stageMode && !lowerThirdMode) || showQueue;
   // A music video on its own (or with the overlay Lyrics drawer) fills the window.
   const theater = video && !showQueue;
   // ...and hides controls smoothly while pointer rests during video playback or lyrics focus.
-  const hidden = ((theater || stageMode || showLyrics) && playing && idle && !fxAnchor) ? ' pointer-events-none opacity-0' : '';
+  const hidden =
+    (theater || stageMode || lowerThirdMode || showLyrics) && playing && idle && !fxAnchor && !lyricAnchor
+      ? ' pointer-events-none opacity-0'
+      : '';
   const glassy = fullScreenTheme === 'glassy' && !theater;
   const chromeStyle = glassy
     ? 'grid size-8 place-items-center rounded-full bg-white/10 text-secondary ring-1 ring-white/18 [backdrop-filter:blur(18px)_saturate(1.5)] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] transition-[background-color,color] duration-100 ease-in hover:bg-white/18 hover:text-primary'
@@ -867,6 +876,7 @@ export function FullScreenPlayer() {
         paused={isClosing}
         variant={fullScreenTheme}
         themeSpec={activeFxSpec}
+        themeOverridePalette={songTheme?.overridePalette}
         climaxRef={climaxRef}
         energyRef={energyRef}
       />
@@ -933,7 +943,7 @@ export function FullScreenPlayer() {
         </button>
       )}
 
-      {/* Main stage: centered Immersive Lyrics stage OR classic two-column player + lyrics/queue. */}
+      {/* Main stage: centered stage/split, lower-third subtitle cinema, or two-column player + lyrics/queue. */}
       {stageMode ? (
         <div className="flex h-full flex-col items-center justify-between px-6 pt-16 pb-26 [@media(max-height:740px)]:pt-12 [@media(max-height:740px)]:pb-24">
           {/* Sleek top pill showing current song + active peak theme when pointer moves */}
@@ -967,10 +977,21 @@ export function FullScreenPlayer() {
 
           <section
             data-fs-column
-            className="flex min-h-0 w-[min(860px,90vw)] flex-1 flex-col [contain:layout_style]"
+            className="flex min-h-0 w-[min(900px,92vw)] flex-1 flex-col [contain:layout_style]"
             aria-label="Lyrics"
           >
-            {settled && <LyricsPanel variant="full" immersive deferMs={0} paused={isClosing} noBlur={!blurReady || isClosing} />}
+            {settled && (
+              <LyricsPanel
+                variant="full"
+                immersive
+                kineticStyle={effectiveLyricStyle}
+                placement={effectivePlacement}
+                bestPartActive={bestPartActive}
+                deferMs={0}
+                paused={isClosing}
+                noBlur={!blurReady || isClosing}
+              />
+            )}
           </section>
 
           {/* Floating bottom control dock that auto-fades cleanly on idle */}
@@ -991,6 +1012,60 @@ export function FullScreenPlayer() {
               )}
             </div>
           </div>
+        </div>
+      ) : lowerThirdMode ? (
+        <div className="flex h-full flex-col items-center justify-between px-6 pt-12 pb-18 [@media(max-height:740px)]:pt-9 [@media(max-height:740px)]:pb-15">
+          <div className="flex flex-none flex-col items-center gap-2.5 [@media(max-height:740px)]:gap-1.5">
+            <div className="relative aspect-square w-[clamp(120px,18vw,230px)] overflow-hidden rounded-[12px] shadow-[0_14px_40px_rgba(0,0,0,0.48)] [@media(max-height:740px)]:w-28 [@media(max-height:560px)]:hidden">
+              {nowPlaying.artworkUrl && (
+                <img
+                  src={highestArtwork(nowPlaying.artworkUrl)}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  className="size-full object-cover"
+                />
+              )}
+            </div>
+            <div className="max-w-[min(460px,80vw)] text-center">
+              <p className="truncate type-[700_18px/23px] text-white">{title}</p>
+              <p className="truncate type-subhead text-white/75">{artist}</p>
+            </div>
+            <div
+              data-fs-controls
+              className={`liquid-glass flex w-[min(460px,82vw)] flex-col gap-1 rounded-[18px] px-4 py-2 transition-opacity duration-300${hidden}`}
+            >
+              <Scrubber paused={isClosing} bestPartWindows={bestPartWindows} />
+              <div className="flex items-center justify-between gap-2">
+                <FavoriteButton videoId={nowPlaying.videoId} className={actionPillStyle} size={16} />
+                <div className="w-[min(100%,260px)]">
+                  <Transport />
+                </div>
+                {track ? (
+                  <TrackMenu track={track} className={actionPillStyle} placement="above-end" variant="now-playing" />
+                ) : (
+                  <span className="size-8" />
+                )}
+              </div>
+            </div>
+          </div>
+
+          <section
+            data-fs-column
+            className="flex min-h-[120px] w-[min(920px,94vw)] flex-1 flex-col [contain:layout_style]"
+            aria-label="Lyrics"
+          >
+            {settled && (
+              <LyricsPanel
+                variant="full"
+                kineticStyle={effectiveLyricStyle}
+                placement="bottom"
+                bestPartActive={bestPartActive}
+                deferMs={0}
+                paused={isClosing}
+                noBlur={!blurReady || isClosing}
+              />
+            )}
+          </section>
         </div>
       ) : (
       <div
@@ -1142,7 +1217,17 @@ export function FullScreenPlayer() {
             aria-label="Lyrics"
           >
             {/* Mount unblurred lyrics right after the expand finishes, then enable line blur. */}
-            {settled && <LyricsPanel variant="full" deferMs={0} paused={isClosing} noBlur={!blurReady || isClosing} />}
+            {settled && (
+              <LyricsPanel
+                variant="full"
+                kineticStyle={effectiveLyricStyle}
+                placement="right"
+                bestPartActive={bestPartActive}
+                deferMs={0}
+                paused={isClosing}
+                noBlur={!blurReady || isClosing}
+              />
+            )}
           </section>
         )}
         {showQueue && (
@@ -1182,21 +1267,94 @@ export function FullScreenPlayer() {
         >
           {showLyrics ? <LyricsActiveIcon size={18} /> : <LyricsIcon size={18} />}
         </button>
-        {showLyrics && !video && (
-          <button
-            className={`inline-flex h-8 items-center gap-1.5 rounded-pill px-2.5 type-callout-emphasized transition-[background-color,color] duration-100 ${
-              immersiveLyrics
-                ? 'bg-white/22 text-white ring-1 ring-white/25'
-                : 'bg-white/8 text-secondary hover:bg-white/15 hover:text-primary'
-            }`}
-            aria-label="Immersive lyrics stage"
-            aria-pressed={immersiveLyrics}
-            title="Immersive stage lyrics mode"
-            onClick={toggleImmersiveLyrics}
-          >
-            <Monitor size={14} />
-            <span className="max-sm:hidden">Stage</span>
-          </button>
+        {showLyrics && !video && !showQueue && (
+          <>
+            <button
+              className="inline-flex h-8 items-center gap-1.5 rounded-pill bg-white/10 px-2.5 type-callout-emphasized text-secondary ring-1 ring-white/15 transition-[background-color,color] duration-100 hover:bg-white/18 hover:text-primary"
+              aria-haspopup="menu"
+              aria-label="Lyrics style and position"
+              title="Customize lyric animation effect & screen placement"
+              onClick={(e) => setLyricAnchor(e.currentTarget)}
+            >
+              <Monitor size={14} />
+              <span className="max-sm:hidden">
+                {effectiveLyricStyle === 'scroll'
+                  ? 'Scroll'
+                  : effectiveLyricStyle === 'popup'
+                    ? 'Pop-Up'
+                    : effectiveLyricStyle === 'kinetic'
+                      ? 'Kinetic'
+                      : effectiveLyricStyle === 'typewriter'
+                        ? 'Typewriter'
+                        : effectiveLyricStyle === 'spotlight'
+                          ? 'Spotlight'
+                          : 'Glitch'}
+              </span>
+            </button>
+            {lyricAnchor && (
+              <Menu
+                anchor={lyricAnchor}
+                placement="above-start"
+                onClose={() => setLyricAnchor(null)}
+                label="Lyrics animation & placement"
+              >
+                <MenuHeader>Lyric Appearance</MenuHeader>
+                <MenuItem checked={lyricStyle === 'auto'} onSelect={() => (setLyricAnchor(null), setLyricStyle('auto'))}>
+                  Auto (Match Song · {songTheme?.spec.defaultLyricStyle ?? 'scroll'})
+                </MenuItem>
+                <MenuItem checked={lyricStyle === 'popup'} onSelect={() => (setLyricAnchor(null), setLyricStyle('popup'))}>
+                  Pop-Up Card
+                </MenuItem>
+                <MenuItem checked={lyricStyle === 'kinetic'} onSelect={() => (setLyricAnchor(null), setLyricStyle('kinetic'))}>
+                  Kinetic Impact
+                </MenuItem>
+                <MenuItem checked={lyricStyle === 'typewriter'} onSelect={() => (setLyricAnchor(null), setLyricStyle('typewriter'))}>
+                  Typewriter Spark
+                </MenuItem>
+                <MenuItem checked={lyricStyle === 'spotlight'} onSelect={() => (setLyricAnchor(null), setLyricStyle('spotlight'))}>
+                  Spotlight Focus
+                </MenuItem>
+                <MenuItem checked={lyricStyle === 'glitch'} onSelect={() => (setLyricAnchor(null), setLyricStyle('glitch'))}>
+                  Neon Glitch
+                </MenuItem>
+                <MenuItem checked={lyricStyle === 'scroll'} onSelect={() => (setLyricAnchor(null), setLyricStyle('scroll'))}>
+                  Apple Scroll
+                </MenuItem>
+                <MenuSeparator />
+                <MenuHeader>Where Lyrics Appear</MenuHeader>
+                <MenuItem
+                  checked={lyricPlacement === 'auto'}
+                  onSelect={() => (setLyricAnchor(null), setLyricPlacement('auto'))}
+                >
+                  Auto (Match Song · {songTheme?.spec.defaultPlacement ?? 'right'})
+                </MenuItem>
+                <MenuItem
+                  checked={lyricPlacement === 'right'}
+                  onSelect={() => (setLyricAnchor(null), setLyricPlacement('right'))}
+                >
+                  Right Column
+                </MenuItem>
+                <MenuItem
+                  checked={lyricPlacement === 'center'}
+                  onSelect={() => (setLyricAnchor(null), setLyricPlacement('center'))}
+                >
+                  Center Stage
+                </MenuItem>
+                <MenuItem
+                  checked={lyricPlacement === 'bottom'}
+                  onSelect={() => (setLyricAnchor(null), setLyricPlacement('bottom'))}
+                >
+                  Lower Third Cinema
+                </MenuItem>
+                <MenuItem
+                  checked={lyricPlacement === 'split'}
+                  onSelect={() => (setLyricAnchor(null), setLyricPlacement('split'))}
+                >
+                  Dynamic Split
+                </MenuItem>
+              </Menu>
+            )}
+          </>
         )}
         {!theater && (
           <>

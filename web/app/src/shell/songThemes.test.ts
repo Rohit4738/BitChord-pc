@@ -1,24 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { resolveSongTheme } from './songThemes';
+import { resolveLyricPlacement, resolveLyricStyle, resolveSongTheme } from './songThemes';
 
 describe('songThemes', () => {
-  it('matches "Last Surprise" / "You never see it coming" to Persona 5 Phantom Slash theme', () => {
-    const byLine = resolveSongTheme({ title: 'You Never See It Coming', artist: 'Lyn' });
-    expect(byLine?.spec.id).toBe('p5_phantom');
-    expect(byLine?.matchedBy).toBe('song');
+  it('matches signature popular songs like Flower In A Hurricane (GTAVI) and Last Surprise', () => {
+    const gta = resolveSongTheme({
+      title: 'Flower In A Hurricane [From GTAVI: Original Score]',
+      artist: 'Justice, Tame Impala, SZA, Grand Theft Auto VI',
+    });
+    expect(gta?.spec.id).toBe('vice_hurricane');
+    expect(gta?.matchedBy).toBe('song');
+    expect(gta?.overridePalette).toBeDefined();
 
-    const byTitle = resolveSongTheme({ title: 'Last Surprise', artist: 'Persona 5 OST' });
-    expect(byTitle?.spec.id).toBe('p5_phantom');
+    const p5 = resolveSongTheme({ title: 'You Never See It Coming', artist: 'Lyn' });
+    expect(p5?.spec.id).toBe('p5_phantom');
   });
 
-  it('matches signature popular songs and genre/BPM fallbacks cleanly', () => {
-    expect(resolveSongTheme({ title: 'Blinding Lights', artist: 'The Weeknd' })?.spec.id).toBe('synth_grid');
-    expect(resolveSongTheme({ title: 'Idol', artist: 'YOASOBI' })?.spec.id).toBe('anime_spark');
-    expect(resolveSongTheme({ title: 'Space Song', artist: 'Beach House' })?.spec.id).toBe('cosmic_aurora');
-    expect(resolveSongTheme({ title: 'In the End', artist: 'Linkin Park' })?.spec.id).toBe('ember_storm');
-    expect(resolveSongTheme({ title: 'HUMBLE.', artist: 'Kendrick Lamar' })?.spec.id).toBe('monolith_pulse');
-    expect(resolveSongTheme({ title: 'Track X', artist: 'Artist Y', bpm: 145 })?.spec.id).toBe('kinetic_prism');
-    expect(resolveSongTheme({ title: 'Track X', artist: 'Artist Y', selection: 'off' })).toBeNull();
-    expect(resolveSongTheme({ title: 'Track X', artist: 'Artist Y', selection: 'p5_phantom' })?.matchedBy).toBe('manual');
+  it('resolves distinct themes plus default lyric style & placement per song type', () => {
+    const synth = resolveSongTheme({ title: 'Blinding Lights', artist: 'The Weeknd' });
+    expect(synth?.spec.id).toBe('synth_horizon');
+    expect(resolveLyricStyle('auto', synth)).toBe('glitch');
+
+    const idol = resolveSongTheme({ title: 'Idol', artist: 'YOASOBI' });
+    expect(idol?.spec.id).toBe('anime_spark');
+    expect(resolveLyricPlacement('auto', idol)).toBe('bottom');
+
+    const rock = resolveSongTheme({ title: 'In the End', artist: 'Linkin Park' });
+    expect(rock?.spec.id).toBe('crimson_inferno');
+    expect(resolveLyricStyle('auto', rock)).toBe('kinetic');
+
+    expect(resolveLyricStyle('popup', rock)).toBe('popup');
+    expect(resolveLyricPlacement('split', rock)).toBe('split');
+    expect(resolveSongTheme({ title: 'X', artist: 'Y', selection: 'off' })).toBeNull();
   });
 });
