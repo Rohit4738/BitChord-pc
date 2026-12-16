@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/PageHeader';
 import { useSignedIn } from '@/data/music/queries';
-import { cleanCode, inviteUrl } from '@/party/invite';
+import { cleanCode, inviteRouteFor, inviteUrl, parsePartyInput } from '@/party/invite';
 import {
   controlsLocked,
   createParty,
@@ -102,21 +102,20 @@ function StartOrJoin({ signedIn }: { signedIn: boolean }) {
           className={settingsUi.controlRow}
           onSubmit={(e) => {
             e.preventDefault();
-            const cleaned = cleanCode(code);
-            if (cleaned) navigate(`/invite/${cleaned}`);
+            const route = inviteRouteFor(code);
+            if (route) navigate(route);
           }}
         >
-          <span>Join with a Code</span>
+          <span>Join with Code or Link</span>
           <span className="flex gap-2">
             <input
-              className="w-[110px] flex-none rounded-[8px] border-0 bg-quaternary px-2.5 py-[5px] text-center type-body tracking-[0.12em] text-primary uppercase"
+              className="w-[170px] flex-none rounded-[8px] border-0 bg-quaternary px-2.5 py-[5px] text-center type-body text-primary"
               value={code}
-              maxLength={7}
-              placeholder="ABC123"
-              aria-label="Party code"
-              onChange={(e) => setCode(e.currentTarget.value.toUpperCase())}
+              placeholder="ABC123 or invite URL"
+              aria-label="Party code or invite link"
+              onChange={(e) => setCode(e.currentTarget.value)}
             />
-            <button className={primary} type="submit" disabled={!cleanCode(code)}>
+            <button className={primary} type="submit" disabled={!parsePartyInput(code)}>
               Join
             </button>
           </span>
@@ -139,7 +138,7 @@ function StartOrJoin({ signedIn }: { signedIn: boolean }) {
           <span>Party server</span>
           <input
             className={settingsUi.input}
-            placeholder="BitChord’s server"
+            placeholder={DEFAULT_SERVER || 'BitChord’s server'}
             value={settings.customServer}
             onChange={(e) => update({ customServer: e.currentTarget.value })}
           />

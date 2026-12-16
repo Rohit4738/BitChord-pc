@@ -153,6 +153,10 @@ interface DesktopApi {
   };
   windowControls?: WindowControls;
   window?: DesktopWindow;
+  deepLink?: {
+    take(): Promise<string | null>;
+    on(callback: (url: string) => void): () => void;
+  };
 }
 
 export const desktop: DesktopApi | null =

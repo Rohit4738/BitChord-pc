@@ -3,7 +3,7 @@ import { chromeUserAgent, EXTENSION_ORIGIN, extensionStorage, setTabsHost } from
 
 import { app, BrowserWindow, ipcMain, net, protocol, screen, session } from 'electron';
 import { existsSync, statSync } from 'node:fs';
-import { join, normalize, sep } from 'node:path';
+import { join, normalize, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { errorResponse, isBridgeRequest, type BridgeEvent, type Capability } from '@bitchord/shared/bridge';
 import { handleAddonRequest, isAddonRequest, mediaScheme, serveAddonMedia } from './addons';
@@ -95,6 +95,21 @@ let thumbar: ThumbarController | null = null;
 let mediaKeys: MediaKeysController | null = null;
 let miniMode = false;
 let windowSaveTimer: ReturnType<typeof setTimeout> | undefined;
+
+function extractDeepLink(argv: readonly string[]): string | null {
+  return argv.find((arg) => typeof arg === 'string' && arg.toLowerCase().startsWith('bitchord://')) ?? null;
+}
+
+let pendingDeepLink: string | null = extractDeepLink(process.argv);
+
+function deliverDeepLink(url: string): void {
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isLoading()) {
+    pendingDeepLink = url;
+    return;
+  }
+  pendingDeepLink = null;
+  mainWindow.webContents.send('bitchord-desktop:deep-link', url);
+}
 
 // ---- The site, from the app's own files ------------------------------------------
 
@@ -389,7 +404,17 @@ function showMainWindow(): void {
   mainWindow.focus();
 }
 
-app.on('second-instance', showMainWindow);
+app.on('second-instance', (_event, argv) => {
+  showMainWindow();
+  const url = extractDeepLink(argv);
+  if (url) deliverDeepLink(url);
+});
+
+app.on('open-url', (event, url) => {
+  event.preventDefault();
+  showMainWindow();
+  deliverDeepLink(url);
+});
 
 /** The page's Settings → Desktop section (web/app/src/desktop.ts, through preload.ts). */
 async function serveDesktopSettings(): Promise<void> {
@@ -405,6 +430,15 @@ async function serveDesktopSettings(): Promise<void> {
 }
 
 app.whenReady().then(async () => {
+  try {
+    if (process.defaultApp && process.argv.length >= 2) {
+      app.setAsDefaultProtocolClient('bitchord', process.execPath, [resolve(process.argv[1]!)]);
+    } else {
+      app.setAsDefaultProtocolClient('bitchord');
+    }
+  } catch {
+    // Non-fatal on restricted environments.
+  }
   ensureAppFolders();
   void applyProxySettings(getProxySettings());
   serveRenderer();
@@ -416,6 +450,12 @@ app.whenReady().then(async () => {
 
   // The app's own folder in the user's Music directory, and its JSON config.
   ipcMain.handle('bitchord-app:get-root', (event) => (fromPage(event) ? ensureAppFolders() : null));
+  ipcMain.handle('bitchord-app:take-deep-link', (event) => {
+    if (!fromPage(event)) return null;
+    const url = pendingDeepLink;
+    pendingDeepLink = null;
+    return url;
+  });
   ipcMain.handle('bitchord-downloads:save', (event, name: unknown, extension: unknown, bytes: unknown, meta: unknown) =>
     fromPage(event) ? saveDownload(name, extension, bytes, meta) : null,
   );

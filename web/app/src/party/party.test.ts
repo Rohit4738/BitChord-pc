@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ServerClock } from './clock';
-import { cleanCode, inviteUrl, parseInvite } from './invite';
+import { cleanCode, inviteRouteFor, inviteUrl, parseInvite, parsePartyInput } from './invite';
 import { EMPTY_PLAYBACK, type PartyMember, type PartyQueue, type PartyTrack } from './models';
 import { autoplaySupplierId, detectSingleMove, partyQueueIndexOf, partyUpcomingAfter } from './queueReading';
 
@@ -122,5 +122,17 @@ describe('invites', () => {
   it('links to a custom server’s own invite page', () => {
     expect(inviteUrl('ab12cd', null)).toBe('https://bitchord.kushagrasingh.in/invite/AB12CD');
     expect(inviteUrl('AB12CD', 'https://jam.example.com/')).toBe('https://jam.example.com/invite/AB12CD');
+  });
+
+  it('accepts either a 6-character code or a pasted invite URL', () => {
+    expect(parsePartyInput('abc123')).toEqual({ code: 'ABC123', serverUrl: null });
+    expect(parsePartyInput('https://bitchord.kushagrasingh.in/invite/xyz789')).toEqual({
+      code: 'XYZ789',
+      serverUrl: null,
+    });
+    expect(inviteRouteFor('bitchord://party/xy12zw?server=https://jam.example.com')).toBe(
+      '/invite/XY12ZW?server=https%3A%2F%2Fjam.example.com',
+    );
+    expect(inviteRouteFor('not a code')).toBeNull();
   });
 });

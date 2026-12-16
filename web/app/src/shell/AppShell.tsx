@@ -1,10 +1,11 @@
 ﻿import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { inviteRouteFor } from '@/party/invite';
 import { resumeSession } from '@/party/listenTogether';
 import { startPartySync } from '@/party/partySync';
 import { useDiscordPresence } from '@/playback/discordPresence';
 import { startHistoryReporting } from '@/playback/historyReporting';
 import { startLivePresence } from '@/playback/livePresence';
-import { Outlet } from 'react-router';
+import { Outlet, useNavigate } from 'react-router';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { config } from '@/config';
 import { useExtension } from '@/extension/useExtension';
@@ -48,6 +49,7 @@ function FullScreenHost() {
   );
 }
 export function AppShell() {
+  const navigate = useNavigate();
   useKeyboardShortcuts();
   useDiscordPresence();
   // Listen Together: pick a party back up after a reload, and keep the player in step with it.
@@ -55,6 +57,18 @@ export function AppShell() {
     resumeSession();
     return startPartySync();
   }, []);
+  // Desktop app: handle bitchord://party/... invite deep links on launch or from another instance.
+  useEffect(() => {
+    const dl = desktop?.deepLink;
+    if (!dl) return;
+    const handle = (url: string | null) => {
+      if (!url) return;
+      const route = inviteRouteFor(url);
+      if (route) navigate(route);
+    };
+    void dl.take().then(handle);
+    return dl.on(handle);
+  }, [navigate]);
   // Plays into the account's YouTube Music history (Settings › Share Listening Activity).
   useEffect(() => startHistoryReporting(), []);
   // Counts this tab in the "listening now" figure beside the phone and PC apps.

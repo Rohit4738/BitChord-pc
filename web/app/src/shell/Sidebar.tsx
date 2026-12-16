@@ -1,4 +1,4 @@
-import { ArrowUpRight, BarChart3, Download, Folder, ListMusic, PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react';
+import { ArrowUpRight, BarChart3, Download, Folder, ListMusic, PanelLeftClose, PanelLeftOpen, Settings, Users } from 'lucide-react';
 import type { MouseEvent } from 'react';
 import { MdOutlineExtension } from 'react-icons/md';
 import { useLocation, useNavigate } from 'react-router';
@@ -26,6 +26,7 @@ import { useSpotifyPlaylists } from '@/data/spotify/queries';
 import { useExtensionUpdate } from '@/extension/useExtensionUpdate';
 import { useSpotifySignedIn } from '@/extension/useSpotifyAuth';
 import { usePlayer } from '@/state/player';
+import { useParty } from '@/party/useParty';
 import { useUi } from '@/state/ui';
 import { AccountButton } from './AccountButton';
 import {
@@ -233,6 +234,7 @@ export function Sidebar() {
   const update = useExtensionUpdate();
   const signedIn = useSignedIn();
   const spotifySignedIn = useSpotifySignedIn();
+  const partyCode = useParty((s) => s.code);
   const close = () => setDrawerOpen(false);
   const inSettings = isSettingsPath(location.pathname);
 
@@ -266,6 +268,15 @@ export function Sidebar() {
         </div>
         <div className="relative z-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-1 [mask-image:linear-gradient(180deg,transparent_0%,#000_10px,#000_calc(100%-12px),transparent_100%)] [scrollbar-width:none] sm:group-data-collapsed/sidebar:px-2">
           <NavList items={PRIMARY} onNavigate={close} />
+          <SectionNavLink to="/settings/listen-together" className={item} title="Listen Together (Jam)" onNavigate={close}>
+            <Users size={20} strokeWidth={1.9} className={icon} />
+            <span className={navLabel}>Listen Together</span>
+            {partyCode && (
+              <span className="ml-auto rounded-full bg-key-bg px-1.5 py-0.5 type-subhead-emphasized text-white sm:group-data-collapsed/sidebar:hidden">
+                {partyCode}
+              </span>
+            )}
+          </SectionNavLink>
           {config.desktop && (
             <>
               <h2 className={sectionHeader}>On This PC</h2>

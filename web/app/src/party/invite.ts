@@ -41,6 +41,25 @@ export function parseInvite(value: string): { code: string; serverUrl: string | 
   return null;
 }
 
+/** Parses either a 6-character code or a shared invite URL (`https://.../invite/CODE` / `bitchord://party/CODE`). */
+export function parsePartyInput(raw: string): { code: string; serverUrl: string | null } | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const fromUrl = parseInvite(trimmed);
+  if (fromUrl) return fromUrl;
+  const code = cleanCode(trimmed);
+  return code ? { code, serverUrl: null } : null;
+}
+
+/** Route path for joining an invite or raw code, preserving `?server=` when present. */
+export function inviteRouteFor(raw: string): string | null {
+  const parsed = parsePartyInput(raw);
+  if (!parsed) return null;
+  return parsed.serverUrl
+    ? `/invite/${parsed.code}?server=${encodeURIComponent(parsed.serverUrl)}`
+    : `/invite/${parsed.code}`;
+}
+
 /** The link to share (JamInviteLink.url): a custom server's own invite page, else the public site's. */
 export function inviteUrl(code: string, customServer: string | null): string {
   const base = customServer?.trim().replace(/\/+$/, '');

@@ -26,7 +26,7 @@ if (process.argv.includes('--with-app')) {
   process.env.BITCHORD_DESKTOP_BUILD = '1';
   const partyEnv = { ...loadEnv('production', appDir, 'VITE_'), ...process.env };
   if (!(partyEnv.VITE_PARTY_SERVER_URL ?? '').trim()) {
-    console.warn('VITE_PARTY_SERVER_URL is not set (web/app/.env.local): Listen Together will require a custom server URL in Settings.');
+    console.warn('VITE_PARTY_SERVER_URL is not set: Desktop builds will default Listen Together to https://api.bitchord.kushagrasingh.in (override in Settings).');
   }
   // web/app's own Vite, with its own config (and its check for the party server).
   const vite = await import(pathToFileURL(vitePath).href);

@@ -90,6 +90,14 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
       return () => ipcRenderer.removeListener('bitchord-desktop:window-state', handler);
     },
   },
+  deepLink: {
+    take: () => ipcRenderer.invoke('bitchord-app:take-deep-link'),
+    on: (callback: (url: string) => void) => {
+      const handler = (_event: unknown, url: string) => callback(url);
+      ipcRenderer.on('bitchord-desktop:deep-link', handler);
+      return () => ipcRenderer.removeListener('bitchord-desktop:deep-link', handler);
+    },
+  },
 });
 
 window.addEventListener('message', (event: MessageEvent) => {
