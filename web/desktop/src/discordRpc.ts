@@ -96,19 +96,26 @@ export function buildRpcActivity(
   }
 
   const art = track.artworkUrl?.startsWith('https://') || track.artworkUrl?.startsWith('http://') ? track.artworkUrl : null;
+  const partSuffix = track.partLabel ? ` · ${track.partLabel}` : '';
+  const stateLine = `${track.artist}${partSuffix}`;
+  const largeText = track.album ? `${track.title} · ${track.album}` : track.title;
+  const hasSessionStart = typeof track.sessionStartedAt === 'number' && track.sessionStartedAt > 0;
+  const timestamps = hasSessionStart
+    ? { start: Math.round(track.sessionStartedAt as number) }
+    : {
+        start: Math.round(nowMs - track.positionMs / rate),
+        ...(track.durationMs > 0
+          ? { end: Math.round(nowMs + Math.max(0, track.durationMs - track.positionMs) / rate) }
+          : {}),
+      };
   const activity: Record<string, unknown> = {
     type: ACTIVITY_TYPES[options.activityType] ?? 2,
     details: clampRpcText(titleText, 'BitChord'),
-    state: clampRpcText(track.artist, 'Music'),
-    timestamps: {
-      start: Math.round(nowMs - track.positionMs / rate),
-      ...(track.durationMs > 0
-        ? { end: Math.round(nowMs + Math.max(0, track.durationMs - track.positionMs) / rate) }
-        : {}),
-    },
+    state: clampRpcText(stateLine, 'Music'),
+    timestamps,
     assets: {
       large_image: art ?? 'bitchord',
-      ...(track.album ? { large_text: clampRpcText(track.album, track.title) } : {}),
+      large_text: clampRpcText(largeText, track.title),
     },
   };
   if (buttons.length > 0) activity.buttons = buttons.slice(0, 2);

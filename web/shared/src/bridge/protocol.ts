@@ -156,6 +156,10 @@ export interface DiscordNowPlaying {
   positionMs: number;
   durationMs: number;
   playbackRate: number;
+  /** Current song section (e.g. "Intro", "Verse", "Best Part", "Bridge", "Outro"). */
+  partLabel?: string | null;
+  /** Epoch ms when playback of the current song session started (adjusted across pauses). */
+  sessionStartedAt?: number | null;
 }
 
 /** An addon request (desktop only). `auth` sends BitChord's token and proof (addon auth). */

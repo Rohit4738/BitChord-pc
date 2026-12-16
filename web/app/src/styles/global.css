@@ -808,4 +808,9 @@
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
   }
+
+  [data-cursor-hidden='true'],
+  [data-cursor-hidden='true'] * {
+    cursor: none !important;
+  }
 }

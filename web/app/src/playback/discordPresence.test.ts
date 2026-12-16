@@ -43,6 +43,28 @@ describe('discord presence', () => {
     audio.dispatchEvent(new Event('seeked'));
     await vi.advanceTimersByTimeAsync(500);
     expect(calls).toHaveLength(2);
+    const second = calls[1]?.track as { partLabel?: string; sessionStartedAt?: number };
+    expect(second.partLabel).toBeTruthy();
+    expect(typeof second.sessionStartedAt).toBe('number');
+  });
+
+  it('updates partLabel when playback crosses into Outro while preserving song session start', async () => {
+    vi.useFakeTimers();
+    calls.length = 0;
+    audio = Object.assign(new EventTarget(), { currentTime: 5, duration: 200, playbackRate: 1 });
+    player.setState({ nowPlaying: { videoId: 'cdefghijklm', title: 'Song', artist: 'Artist' }, status: 'playing' });
+    stop = startPublisher();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(calls).toHaveLength(1);
+    const first = calls[0]?.track as { partLabel?: string; sessionStartedAt?: number };
+    expect(first.partLabel).toBe('Intro');
+
+    audio.currentTime = 185;
+    await vi.advanceTimersByTimeAsync(1600);
+    expect(calls).toHaveLength(2);
+    const next = calls[1]?.track as { partLabel?: string; sessionStartedAt?: number };
+    expect(next.partLabel).toBe('Outro');
+    expect(next.sessionStartedAt).toBe(first.sessionStartedAt);
   });
 
   it('republishes a seek that buffers before it plays again', async () => {

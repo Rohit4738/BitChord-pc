@@ -1,9 +1,7 @@
 import { create } from 'zustand';
 import {
-  SONG_THEME_SPECS,
   type LyricEffectStyle,
   type LyricPlacement,
-  type SongThemeSelection,
 } from '@/shell/songThemes';
 import { getReducedMotion } from '@/shell/reducedMotion';
 
@@ -21,13 +19,10 @@ interface UiState {
   /** The full-screen player: artwork, controls and lyrics over the artwork's mesh (report §7). */
   fullScreen: boolean;
   fullScreenPhase: FullScreenPhase;
-  /** Full-screen backdrop style: 'simple' (colored mesh) or 'glassy' (frosted refractive glass). */
+  /** Full-screen backdrop style: 'simple' (Clean Backdrop) or 'glassy' (Blurred Cover Glass). */
   fullScreenTheme: FullScreenTheme;
   setFullScreenTheme: (theme: FullScreenTheme) => void;
-  /** Custom kinetic song/genre background theme ('auto' matches playing song, 'off' uses standard backdrop). */
-  fullScreenFx: SongThemeSelection;
-  setFullScreenFx: (fx: SongThemeSelection) => void;
-  /** Lyric animation effect ('auto' by song type, or scroll / popup / kinetic / typewriter / spotlight / glitch). */
+  /** Lyric animation effect ('auto' by song tempo, or scroll / popup / kinetic / typewriter / spotlight / glitch). */
   lyricStyle: LyricEffectStyle;
   setLyricStyle: (style: LyricEffectStyle) => void;
   /** Where lyrics appear in fullscreen ('auto' by song type, or right / center / bottom / split). */
@@ -73,7 +68,6 @@ const BANNER_KEY = 'bitchord:install-banner-dismissed';
 const THEME_KEY = 'bitchord:theme';
 const FS_PANEL_KEY = 'bitchord:fs-panel';
 const FS_THEME_KEY = 'bitchord:fs-theme';
-const FS_FX_KEY = 'bitchord:fs-fx';
 const LYRIC_STYLE_KEY = 'bitchord:lyric-style';
 const LYRIC_PLACEMENT_KEY = 'bitchord:lyric-placement';
 const SIDEBAR_COLLAPSED_KEY = 'bitchord:sidebar-collapsed';
@@ -102,17 +96,6 @@ function readInitialFsPanel(): FullScreenPanel {
 function readInitialFsTheme(): FullScreenTheme {
   const saved = localStorage.getItem(FS_THEME_KEY);
   return saved === 'glassy' ? 'glassy' : 'simple';
-}
-
-function readInitialFsFx(): SongThemeSelection {
-  try {
-    const saved = localStorage.getItem(FS_FX_KEY);
-    if (saved === 'off' || saved === 'auto') return saved;
-    if (saved && saved in SONG_THEME_SPECS) return saved as SongThemeSelection;
-  } catch {
-    // Ignore storage read failures.
-  }
-  return 'auto';
 }
 
 function readInitialLyricStyle(): LyricEffectStyle {
@@ -183,15 +166,6 @@ export const useUi = create<UiState>()((set) => ({
   setFullScreenTheme: (fullScreenTheme) => {
     localStorage.setItem(FS_THEME_KEY, fullScreenTheme);
     set({ fullScreenTheme });
-  },
-  fullScreenFx: readInitialFsFx(),
-  setFullScreenFx: (fullScreenFx) => {
-    try {
-      localStorage.setItem(FS_FX_KEY, fullScreenFx);
-    } catch {
-      // Ignore storage write failures.
-    }
-    set({ fullScreenFx });
   },
   lyricStyle: readInitialLyricStyle(),
   setLyricStyle: (lyricStyle) => {

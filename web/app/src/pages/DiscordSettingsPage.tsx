@@ -24,7 +24,7 @@ export default function DiscordSettingsPage() {
             <section className={settingsUi.group}>
               <Toggle
                 label="Show Listening Activity in Discord App"
-                detail="Connects directly to your running Discord desktop client (no login or token required)."
+                detail="Displays the song name, cover art, active part (Intro / Verse / Best Part), and live song session time directly in Discord."
                 icon={<Radio size={18} />}
                 checked={rpc?.enabled ?? true}
                 onChange={(on) => void desktop?.discord?.setEnabled(on)}

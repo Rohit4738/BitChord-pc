@@ -30,7 +30,7 @@ describe('discordRpc', () => {
     expect(step2.rest.length).toBe(0);
   });
 
-  it('builds a Listening activity with timestamps, artwork, and buttons', () => {
+  it('builds a Listening activity with song name, part, cover art, session elapsed timer, and buttons', () => {
     const activity = buildRpcActivity(
       {
         videoId: 'dQw4w9WgXcQ',
@@ -41,6 +41,8 @@ describe('discordRpc', () => {
         positionMs: 30_000,
         durationMs: 210_000,
         playbackRate: 1,
+        partLabel: 'Best Part',
+        sessionStartedAt: 950_000,
       },
       { ...DEFAULT_OPTIONS, button1Visible: true, button2Visible: true },
       1_000_000,
@@ -48,11 +50,11 @@ describe('discordRpc', () => {
 
     expect(activity.type).toBe(2);
     expect(activity.details).toBe('Last Surprise');
-    expect(activity.state).toBe('Lyn');
-    expect(activity.timestamps).toEqual({ start: 970_000, end: 1_180_000 });
+    expect(activity.state).toBe('Lyn · Best Part');
+    expect(activity.timestamps).toEqual({ start: 950_000 });
     expect(activity.assets).toEqual({
       large_image: 'https://example.com/art.jpg',
-      large_text: 'Persona 5',
+      large_text: 'Last Surprise · Persona 5',
     });
     expect(activity.buttons).toHaveLength(2);
   });

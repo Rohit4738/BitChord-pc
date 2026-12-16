@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { parseTtml } from '@/lyrics/parse';
 import { useLyrics } from '@/lyrics/useLyrics';
 import { getAnalysis } from '@/playback/automix/db';
 import { getInnertube } from '@/playback/youtube/innertube';
 import { usePlayer } from '@/state/player';
 import { parseHeatmap, resolveBestPartWindows, type BestPartWindow, type Heatmap } from './bestPart';
+import { recordBestPartWindows } from './bestPartStore';
 
 async function fetchYoutubeHeatmap(videoId: string): Promise<Heatmap | null> {
   if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return null;
@@ -66,6 +67,10 @@ export function useBestPart(enabled = true): {
       durationMs,
     });
   }, [enabled, videoId, durationSec, heatQuery.data, lyricLines, analysisQuery.data]);
+
+  useEffect(() => {
+    if (enabled && videoId) recordBestPartWindows(videoId, windows);
+  }, [enabled, videoId, windows]);
 
   return {
     windows,
