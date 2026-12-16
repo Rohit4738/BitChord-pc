@@ -1,5 +1,73 @@
 import { endMs, isGap, type LyricLine } from './model';
 
+const CREDIT_PREFIX =
+  /^\s*(?:作词|作曲|编曲|制作人|混音|母带|监制|发行|出品|统筹|录音|和声|吉他|贝斯|鼓|弦乐|词|曲|Lyrics\s+by|Written\s+by|Composed\s+by|Produced\s+by|Arranged\s+by|Mixed\s+by|Mastered\s+by|Vocals?\s+by|Music\s+by|Performed\s+by|Songwriter[s]?|Producer[s]?)\s*(?:[:：\-]|\s)/i;
+
+function normalizeTitleKey(value: string): string {
+  return value
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/\[[^\]]*\]/g, ' ')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isIntroMetadataLine(text: string, normTitle: string, normArtist: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  if (CREDIT_PREFIX.test(trimmed)) return true;
+
+  // Slash-delimited contributor/artist banners (e.g. "Artist1/Artist2/Artist3" or "Title - A/B/C")
+  const slashCount = (trimmed.match(/\//g) ?? []).length;
+  if (slashCount >= 2) return true;
+
+  if (normTitle.length >= 3) {
+    const cleanLine = normalizeTitleKey(trimmed);
+    const hasMetaDelimiter = /\s[-—–]\s|\(\s*feat\.?|\[\s*from\s+/i.test(trimmed);
+    if (cleanLine === normTitle) return true;
+    if (hasMetaDelimiter && cleanLine.startsWith(normTitle)) return true;
+    if (normArtist && cleanLine.includes(normTitle) && cleanLine.includes(normArtist.split(/[,&/]/)[0]?.trim() ?? '')) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Strips provider-embedded intro metadata (song title / composer / writer credit banners)
+ * from the start of lyrics so only actual sung lines appear on screen.
+ */
+export function filterIntroMetadataLines(
+  lines: readonly LyricLine[],
+  trackTitle?: string | null,
+  trackArtist?: string | null,
+): LyricLine[] {
+  const normTitle = trackTitle ? normalizeTitleKey(trackTitle) : '';
+  const normArtist = trackArtist ? normalizeTitleKey(trackArtist) : '';
+  const out: LyricLine[] = [];
+  let inIntro = true;
+  let checkedCount = 0;
+
+  for (const item of lines) {
+    if (isGap(item) || !item.text.trim()) {
+      out.push(item);
+      continue;
+    }
+    if (inIntro && item.timeMs < 20_000 && checkedCount < 6) {
+      checkedCount++;
+      if (isIntroMetadataLine(item.text, normTitle, normArtist)) {
+        continue;
+      }
+      inIntro = false;
+    } else {
+      inIntro = false;
+    }
+    out.push(item);
+  }
+  return out;
+}
+
 export interface KineticFrame {
   activeIndex: number;
   activeLine: LyricLine | null;

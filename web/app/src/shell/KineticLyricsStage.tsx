@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LyricClock } from '@/lyrics/clock';
-import { computeKineticFrame, type KineticFrame } from '@/lyrics/kineticTimeline';
+import { computeKineticFrame, filterIntroMetadataLines, type KineticFrame } from '@/lyrics/kineticTimeline';
 import type { LyricLine } from '@/lyrics/model';
 import { parseTtml } from '@/lyrics/parse';
 import { useLyricsSettings } from '@/lyrics/settings';
@@ -27,6 +27,7 @@ function renderLineTokens(
   frame: KineticFrame,
   mode: KineticMode,
   bestPartActive: boolean,
+  flexJustify: string,
 ): React.ReactNode {
   if (mode === 'typewriter') {
     const full = line.text.trim();
@@ -42,45 +43,45 @@ function renderLineTokens(
 
   const wordList =
     line.words.length > 0
-      ? line.words.map((w) => w.text)
-      : line.text
-          .trim()
-          .split(/\s+/)
-          .filter(Boolean)
-          .map((w, i, arr) => (i < arr.length - 1 ? `${w} ` : w));
+      ? line.words.map((w) => w.text.trim()).filter(Boolean)
+      : line.text.trim().split(/\s+/).filter(Boolean);
 
   if (wordList.length === 0) return line.text;
 
-  return wordList.map((token, idx) => {
-    const sung = idx < frame.activeWordIndex;
-    const current = idx === frame.activeWordIndex;
-    const activeMotion = current
-      ? mode === 'glitch'
-        ? 'scale-[1.06] -translate-y-[1.5px] skew-x-[-4deg]'
-        : mode === 'spotlight'
-          ? 'scale-[1.04] -translate-y-[1.5px]'
-          : bestPartActive
-            ? 'scale-[1.12] -translate-y-[3px]'
-            : 'scale-[1.07] -translate-y-[2px]'
-      : 'scale-100 translate-y-0';
+  return (
+    <span className={`flex flex-wrap items-baseline gap-x-[0.28em] gap-y-[0.06em] ${flexJustify}`}>
+      {wordList.map((token, idx) => {
+        const sung = idx < frame.activeWordIndex;
+        const current = idx === frame.activeWordIndex;
+        const activeMotion = current
+          ? mode === 'glitch'
+            ? 'scale-[1.05] -translate-y-[1.5px]'
+            : mode === 'spotlight'
+              ? 'scale-[1.04] -translate-y-[1.5px]'
+              : bestPartActive
+                ? 'scale-[1.1] -translate-y-[3px]'
+                : 'scale-[1.06] -translate-y-[2px]'
+          : 'scale-100 translate-y-0';
 
-    const tintClass = sung
-      ? 'text-white/95'
-      : current
-        ? mode === 'glitch'
-          ? 'text-white drop-shadow-[-2px_0_rgba(0,235,255,0.75)] [text-shadow:2px_0_rgba(255,36,138,0.75)]'
-          : 'text-white drop-shadow-[0_4px_20px_rgba(255,255,255,0.38)]'
-        : 'text-white/42';
+        const tintClass = sung
+          ? 'text-white/95'
+          : current
+            ? mode === 'glitch'
+              ? 'text-white drop-shadow-[-2px_0_rgba(0,235,255,0.75)] [text-shadow:2px_0_rgba(255,36,138,0.75)]'
+              : 'text-white drop-shadow-[0_4px_20px_rgba(255,255,255,0.38)]'
+            : 'text-white/42';
 
-    return (
-      <span
-        key={idx}
-        className={`inline-block whitespace-pre-wrap origin-bottom transition-[transform,color] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${activeMotion} ${tintClass}`}
-      >
-        {token}
-      </span>
-    );
-  });
+        return (
+          <span
+            key={idx}
+            className={`inline-block origin-bottom transition-[transform,color] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${activeMotion} ${tintClass}`}
+          >
+            {token}
+          </span>
+        );
+      })}
+    </span>
+  );
 }
 
 function entryAnimationStyle(mode: KineticMode, index: number): React.CSSProperties {
@@ -127,12 +128,17 @@ export function KineticLyricsStage({
   const status = usePlayer((s) => s.status);
   const mixing = usePlayer((s) => s.mixing);
   const liveVideoId = usePlayer((s) => s.nowPlaying?.videoId);
+  const trackTitle = usePlayer((s) => s.nowPlaying?.title);
+  const trackArtist = usePlayer((s) => s.nowPlaying?.artist);
   const videoId = trackId ?? liveVideoId ?? '';
   const offsetMs = useLyricsSettings((s) => (videoId ? s.offsets[videoId] ?? 0 : 0));
   const offsetRef = useRef(offsetMs);
   offsetRef.current = offsetMs;
 
-  const lines = useMemo(() => parseTtml(ttml), [ttml]);
+  const lines = useMemo(
+    () => filterIntroMetadataLines(parseTtml(ttml), trackTitle, trackArtist),
+    [ttml, trackTitle, trackArtist],
+  );
   const [translations, setTranslations] = useState<string[] | null>(null);
   const [frame, setFrame] = useState<KineticFrame>(() => {
     const sec = getPlayhead()?.sec ?? getAudio()?.currentTime ?? 0;
@@ -250,6 +256,14 @@ export function KineticLyricsStage({
           ? 'items-end text-right'
           : 'items-start text-left'
         : 'items-start text-left';
+  const flexJustify =
+    placement === 'bottom' || placement === 'center'
+      ? 'justify-center'
+      : placement === 'split'
+        ? splitRight
+          ? 'justify-end'
+          : 'justify-start'
+        : 'justify-start';
 
   const containerJustify = placement === 'bottom' ? 'justify-end pb-4' : 'justify-center';
 
@@ -293,7 +307,7 @@ export function KineticLyricsStage({
                 : 'px-2 py-1 drop-shadow-[0_6px_24px_rgba(0,0,0,0.44)]'
           } ${bestPartActive && mode === 'kinetic' ? 'scale-[1.03]' : ''} ${titleSizeClass}`}
         >
-          <div>{renderLineTokens(active, frame, mode, bestPartActive)}</div>
+          <div>{renderLineTokens(active, frame, mode, bestPartActive, flexJustify)}</div>
           {active.background && active.background.text.trim() && (
             <div className="mt-2 text-[0.58em] font-semibold tracking-normal text-white/65">
               ({active.background.text.trim()})

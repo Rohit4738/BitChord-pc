@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SONG_THEME_SPECS } from './songThemes';
-import { SongEffectLayer } from './SongEffectLayer';
+import { resolveThemeColors, SongEffectLayer } from './SongEffectLayer';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -117,5 +117,16 @@ describe('SongEffectLayer', () => {
     act(() => root.unmount());
     expect(canvas?.width).toBe(1);
     expect(canvas?.height).toBe(1);
+  });
+
+  it('keeps background theme glow colors anchored to the album cover art palette', () => {
+    const artColors = {
+      deep: [0.05, 0.08, 0.22] as [number, number, number],
+      prim: [0.1, 0.45, 0.92] as [number, number, number],
+      acc: [0.35, 0.85, 0.95] as [number, number, number],
+    };
+    const resolved = resolveThemeColors(SONG_THEME_SPECS.crimson_inferno, artColors);
+    expect(resolved.prim[2]).toBeGreaterThan(resolved.prim[0]);
+    expect(resolved.acc[2]).toBeGreaterThan(resolved.acc[0]);
   });
 });

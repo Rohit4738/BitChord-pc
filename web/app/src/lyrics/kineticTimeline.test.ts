@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { line } from './model';
-import { computeKineticFrame } from './kineticTimeline';
+import { computeKineticFrame, filterIntroMetadataLines } from './kineticTimeline';
 
 describe('kineticTimeline', () => {
   const sample = [
@@ -41,5 +41,20 @@ describe('kineticTimeline', () => {
     expect(lineOnly.activeIndex).toBe(2);
     expect(lineOnly.activeWordIndex).toBeGreaterThanOrEqual(0);
     expect(lineOnly.lineProgress).toBeGreaterThan(0);
+  });
+
+  it('strips intro song-title and writer/composer credit banners from start of lyrics', () => {
+    const withIntro = [
+      line(0, ''),
+      line(4_000, 'Flower In A Hurricane (feat. Tame Impala)[From GTAVI] - Justice/Tame Impala/SZA'),
+      line(6_500, 'Gaspard Auge/Xavier de Rosnav/Kevin Parker/Sarah Aarons'),
+      line(10_000, "Let's take it fast just like the Flash"),
+    ];
+    const filtered = filterIntroMetadataLines(
+      withIntro,
+      'Flower In A Hurricane [From GTAVI: Original Score]',
+      'Justice, Tame Impala, SZA',
+    );
+    expect(filtered.map((l) => l.text)).toEqual(['', "Let's take it fast just like the Flash"]);
   });
 });
