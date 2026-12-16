@@ -12,9 +12,16 @@ import { configSet } from './configStore';
 export interface DesktopSettings {
   closeToTray: boolean;
   globalMediaKeys: boolean;
+  discordRpc: boolean;
+  ecoMemory: boolean;
 }
 
-const DEFAULTS: DesktopSettings = { closeToTray: true, globalMediaKeys: true };
+const DEFAULTS: DesktopSettings = {
+  closeToTray: true,
+  globalMediaKeys: true,
+  discordRpc: true,
+  ecoMemory: true,
+};
 
 let store: FileStorage | null = null;
 function settingsStore(): FileStorage {
@@ -106,6 +113,8 @@ export async function setUpTray(
       ...current,
       ...(typeof change.closeToTray === 'boolean' && { closeToTray: change.closeToTray }),
       ...(typeof change.globalMediaKeys === 'boolean' && { globalMediaKeys: change.globalMediaKeys }),
+      ...(typeof change.discordRpc === 'boolean' && { discordRpc: change.discordRpc }),
+      ...(typeof change.ecoMemory === 'boolean' && { ecoMemory: change.ecoMemory }),
     };
     await settingsStore().set({ settings: current });
     configSet({ desktop: current });

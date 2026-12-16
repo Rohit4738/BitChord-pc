@@ -13,6 +13,24 @@ export interface DesktopSettings {
   closeToTray: boolean;
   /** Register hardware media keys (Play/Pause, Next, Previous, Stop) while in background. */
   globalMediaKeys?: boolean;
+  /** Automatically publish listening activity directly to the local Discord desktop app over IPC. */
+  discordRpc?: boolean;
+  /** Aggressively release unused image caches & OS working sets while minimized or idle. */
+  ecoMemory?: boolean;
+}
+
+export interface DesktopDiscordState {
+  available: boolean;
+  enabled: boolean;
+  connected: boolean;
+  connecting: boolean;
+  user: { id: string; username: string; globalName: string | null } | null;
+  lastError: string | null;
+}
+
+export interface DesktopMemoryStats {
+  totalWorkingSetMb: number;
+  processCount: number;
 }
 
 export interface SavedPlayback {
@@ -156,6 +174,17 @@ interface DesktopApi {
   deepLink?: {
     take(): Promise<string | null>;
     on(callback: (url: string) => void): () => void;
+  };
+  discord?: {
+    state(): Promise<DesktopDiscordState>;
+    setEnabled(on: boolean): Promise<DesktopDiscordState>;
+    reconnect(): Promise<DesktopDiscordState>;
+    setPresence(track: unknown, options: unknown): void;
+    onStateChange(callback: (state: DesktopDiscordState) => void): () => void;
+  };
+  memory?: {
+    stats(): Promise<DesktopMemoryStats>;
+    trim(): Promise<DesktopMemoryStats>;
   };
 }
 

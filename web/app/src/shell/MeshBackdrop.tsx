@@ -17,7 +17,7 @@ import type { SongThemePalette, SongThemeSpec } from './songThemes';
 
 const FRAME_MS = 1000 / 30;
 const FADE_MS = 1400;
-const MAX_BACKING_DIM = 1440;
+const MAX_BACKING_DIM = 720;
 
 /** Static multi-stop CSS gradient matching the Apple TV trio while the pill expands. */
 function cssBaseGradient(trio: BackdropTrio): string {
@@ -257,11 +257,11 @@ function ensureSharedShader(): SharedShader | null {
   return shared;
 }
 
-/** Pre-compiles the shader and caches the reduced cover trio on idle before the player opens. */
+/** Pre-caches only the tiny cover trio before full-screen opens; WebGL allocates lazily on mount. */
 export function warmMeshBackdrop(artworkUrl?: string | null): void {
+  if (!artworkUrl) return;
   const run = () => {
-    ensureSharedShader();
-    if (artworkUrl) void loadBackdropTrio(artworkUrl).catch(() => undefined);
+    void loadBackdropTrio(artworkUrl).catch(() => undefined);
   };
   if (typeof requestIdleCallback === 'function') {
     requestIdleCallback(run, { timeout: 600 });
@@ -480,6 +480,11 @@ export function MeshBackdrop({
       resized.disconnect();
       gpu.canvas.removeEventListener('webglcontextlost', lost);
       if (gpu.canvas.parentElement === host) gpu.canvas.remove();
+      // Release GPU framebuffer allocation while fullscreen backdrop is unmounted.
+      gpu.canvas.width = 1;
+      gpu.canvas.height = 1;
+      gpu.lastWidth = 1;
+      gpu.lastHeight = 1;
       s.wake = () => {};
     };
   }, [active, generation]);

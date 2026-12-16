@@ -1,5 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { DiscordNowPlaying } from '@bitchord/shared/bridge';
+import { desktop, type DesktopDiscordState } from '@/desktop';
 import { getBridge } from '@/extension/bridge';
 import { useDiscord, useDiscordOptions } from '@/extension/useDiscord';
 import { sizedArtwork } from '@/lib/artwork';
@@ -36,7 +37,7 @@ function nowPlaying(): DiscordNowPlaying | null {
   };
 }
 
-export function startPublisher(): () => void {
+export function startPublisher(transport: 'gateway' | 'ipc' = 'gateway'): () => void {
   /** What was last sent: a track (and the moment it was pushed for), or a clear. */
   let sent: string | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -46,12 +47,23 @@ export function startPublisher(): () => void {
   const publish = () => {
     const { status } = usePlayer.getState();
     const options = useDiscordOptions.getState().options;
-    const bridge = getBridge();
-    if (!bridge) return;
+
+    const deliver = (track: DiscordNowPlaying | null) => {
+      if (transport === 'ipc') {
+        desktop?.discord?.setPresence(track, options);
+        return;
+      }
+      const bridge = getBridge();
+      if (!bridge) return;
+      void bridge
+        .call('discord.presence', { track, options }, track ? { timeoutMs: 30_000 } : undefined)
+        .catch(() => (sent = null));
+    };
+
     if (status === 'paused' || status === 'idle' || status === 'error') {
       if (sent === 'clear') return;
       sent = 'clear';
-      void bridge.call('discord.presence', { track: null, options }).catch(() => (sent = null));
+      deliver(null);
       return;
     }
     if (status !== 'playing') return; // loading or buffering: wait for the music
@@ -61,7 +73,7 @@ export function startPublisher(): () => void {
     if (!forced && sent === key) return;
     forced = false;
     sent = key;
-    void bridge.call('discord.presence', { track, options }, { timeoutMs: 30_000 }).catch(() => (sent = null));
+    deliver(track);
   };
   // Status flips in bursts (loading → buffering → playing); answer the last one,
   // keeping any forced push from earlier in the burst.
@@ -99,9 +111,31 @@ export function startPublisher(): () => void {
   };
 }
 
-/** Mounted once in the shell: publishes while an account is connected and presence is on. */
+/** Live state of desktop native Discord IPC connection, null on web. */
+export function useDesktopDiscordState(): DesktopDiscordState | null {
+  const [rpcState, setRpcState] = useState<DesktopDiscordState | null>(null);
+  useEffect(() => {
+    const api = desktop?.discord;
+    if (!api) return;
+    let alive = true;
+    void api.state().then((st) => {
+      if (alive && st) setRpcState(st);
+    });
+    const off = api.onStateChange((st) => setRpcState(st));
+    return () => {
+      alive = false;
+      off();
+    };
+  }, []);
+  return rpcState;
+}
+
+/** Mounted once in the shell: publishes via Gateway token if connected, else native Discord Desktop IPC. */
 export function useDiscordPresence(): void {
   const status = useDiscord();
-  const active = status.state === 'ready' && status.discord.available && status.discord.connected && status.discord.enabled;
-  useEffect(() => (active ? startPublisher() : undefined), [active]);
+  const rpc = useDesktopDiscordState();
+  const gatewayActive = status.state === 'ready' && status.discord.available && status.discord.connected && status.discord.enabled;
+  const ipcActive = !gatewayActive && Boolean(rpc?.enabled);
+  const mode = gatewayActive ? 'gateway' : ipcActive ? 'ipc' : null;
+  useEffect(() => (mode ? startPublisher(mode) : undefined), [mode]);
 }

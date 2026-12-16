@@ -5,6 +5,7 @@ import { config } from '@/config';
 import { useScrobbleSettings } from '@/scrobbling/scrobble';
 import { PageHeader } from '@/components/PageHeader';
 import { PrefetchLink } from '@/components/PrefetchLink';
+import { useDesktopDiscordState } from '@/playback/discordPresence';
 import { useDiscord } from '@/extension/useDiscord';
 import { useExtension } from '@/extension/useExtension';
 import { useYtAuth } from '@/extension/useYtAuth';
@@ -29,6 +30,7 @@ export default function AccountSettingsPage() {
   const extension = useExtension();
   const yt = useYtAuth();
   const discord = useDiscord();
+  const rpc = useDesktopDiscordState();
   const shareHistory = useHistorySettings((s) => s.share);
   const setShareHistory = useHistorySettings((s) => s.setShare);
   const present = extension.state === 'present';
@@ -38,11 +40,17 @@ export default function AccountSettingsPage() {
   const discordText =
     discord.state === 'ready' && discord.discord.connected
       ? discord.discord.enabled
-        ? 'On'
+        ? 'On (Account)'
         : 'Off'
-      : discord.state === 'ready' && discord.discord.available
-        ? 'Not connected'
-        : null;
+      : rpc
+        ? rpc.enabled
+          ? rpc.connected
+            ? 'Connected (Discord App)'
+            : 'Auto (Desktop IPC)'
+          : 'Off'
+        : discord.state === 'ready' && discord.discord.available
+          ? 'Not connected'
+          : null;
 
   const scrobble = useScrobbleSettings();
   const scrobbleSummary =

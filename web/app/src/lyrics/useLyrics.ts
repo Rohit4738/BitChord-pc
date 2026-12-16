@@ -48,8 +48,8 @@ export function useLyrics() {
   return useQuery<LyricsResult | null>({
     queryKey: ['lyrics', videoId, title, artist, only ?? null, order, preferSyllables],
     enabled: !!videoId && !!title,
-    staleTime: Infinity,
-    gcTime: 30 * 60_000,
+    staleTime: 10 * 60_000,
+    gcTime: 10 * 60_000,
     retry: false,
     queryFn: () => {
       const player = usePlayer.getState();

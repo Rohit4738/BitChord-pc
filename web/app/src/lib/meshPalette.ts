@@ -19,7 +19,7 @@ export const FALLBACK_TRIO: BackdropTrio = {
 /** The mesh is the artwork averaged into a GRID × GRID square of means. */
 export const GRID = 4;
 
-const MAX_PALETTE_CACHE = 48;
+const MAX_PALETTE_CACHE = 24;
 const cache = new Map<string, Rgb[]>();
 const trioCache = new Map<string, BackdropTrio>();
 

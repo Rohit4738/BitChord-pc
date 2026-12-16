@@ -12,7 +12,8 @@ import { createCookieWatcher, createDispatcher } from '../../extension/lib/dispa
 import { LYRIC_ORIGINS } from '../../extension/lib/lyricHosts';
 import { installRules } from '../../extension/lib/rules';
 import { installEngine, type RequestContext } from './dnr';
-import { releaseMemoryWhileHidden } from './memory';
+import { DiscordLocalRpc } from './discordRpc';
+import { getMemoryStats, releaseMemoryWhileHidden, trimAppMemory } from './memory';
 import { closeToTray, flushDesktopSettings, onSessionEnd, settingsNow, setUpTray } from './tray';
 import { setUpThumbar, type ThumbarController } from './thumbar';
 import { ensureAppFolders } from './appPaths';
@@ -83,16 +84,21 @@ app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 
-// `gc()` for the page (web/app/src/lib/gc.ts): Automix lets go of ~90 MB
-// decodes that an otherwise quiet music player can leave uncollected for
-// minutes. Measured: 273 MB → 123 MB in the page's process.
-app.commandLine.appendSwitch('js-flags', '--expose-gc');
+// `gc()` + capped old-space keeps V8 memory tight (~320 MB ceiling) and caps disk/media caches.
+app.commandLine.appendSwitch('js-flags', '--expose-gc --max-old-space-size=320 --optimize-for-size');
+app.commandLine.appendSwitch('disk-cache-size', String(64 * 1024 * 1024));
+app.commandLine.appendSwitch('media-cache-size', String(48 * 1024 * 1024));
+app.commandLine.appendSwitch(
+  'disable-features',
+  'MediaRouter,OptimizationHints,LensStandalone,AutofillServerCommunication',
+);
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
 let mainWindow: BrowserWindow | null = null;
 let thumbar: ThumbarController | null = null;
 let mediaKeys: MediaKeysController | null = null;
+let discordRpc: DiscordLocalRpc | null = null;
 let miniMode = false;
 let windowSaveTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -382,12 +388,22 @@ function createMainWindow(): void {
   mainWindow.on('close', (event) => mainWindow && closeToTray(mainWindow, event));
   // Windows: logging off or shutting down closes it for real.
   mainWindow.on('session-end', onSessionEnd);
-  // Minimised or in the tray: the page goes to the background and lets go of memory.
-  releaseMemoryWhileHidden(mainWindow);
+  // Minimised, occluded, or blurred: trim decoded image cache & OS working sets.
+  releaseMemoryWhileHidden(mainWindow, () => settingsNow().ecoMemory);
+  let startupTrimmed = false;
+  mainWindow.webContents.on('did-finish-load', () => {
+    if (startupTrimmed) return;
+    startupTrimmed = true;
+    const w = mainWindow;
+    setTimeout(() => {
+      if (settingsNow().ecoMemory && w && !w.isDestroyed()) trimAppMemory(w);
+    }, 8_000);
+  });
 
   mainWindow.on('closed', () => {
     mainWindow = null;
     discord.allPagesClosed();
+    discordRpc?.clearNow();
     // Sign-in windows don't outlive the player (macOS keeps the app itself running).
     for (const { id } of browserWindows()) closeBrowserWindow(id);
   });
@@ -420,12 +436,41 @@ app.on('open-url', (event, url) => {
 async function serveDesktopSettings(): Promise<void> {
   const update = await setUpTray(() => mainWindow, createMainWindow);
   mediaKeys = new MediaKeysController(() => mainWindow, settingsNow().globalMediaKeys);
+  discordRpc = new DiscordLocalRpc(settingsNow().discordRpc);
+  discordRpc.onState((state) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('bitchord-discord:state', state);
+  });
+
   ipcMain.handle('bitchord-desktop:settings', (event) => (fromPage(event) ? settingsNow() : null));
   ipcMain.handle('bitchord-desktop:set-settings', async (event, change: unknown) => {
     if (!fromPage(event) || !change || typeof change !== 'object') return null;
     const next = await update(change);
     mediaKeys?.setEnabled(next.globalMediaKeys);
+    discordRpc?.setEnabled(next.discordRpc);
     return next;
+  });
+
+  ipcMain.handle('bitchord-discord:state', (event) => (fromPage(event) ? discordRpc?.state() ?? null : null));
+  ipcMain.handle('bitchord-discord:set-enabled', async (event, on: unknown) => {
+    if (!fromPage(event)) return null;
+    const next = await update({ discordRpc: !!on });
+    return discordRpc?.setEnabled(next.discordRpc) ?? null;
+  });
+  ipcMain.handle('bitchord-discord:reconnect', (event) => {
+    if (!fromPage(event)) return null;
+    discordRpc?.reconnectNow();
+    return discordRpc?.state() ?? null;
+  });
+  ipcMain.on('bitchord-discord:set-presence', (event, track: unknown, options: unknown) => {
+    if (!fromPage(event) || !discordRpc) return;
+    discordRpc.setPresence((track ?? null) as never, options as never);
+  });
+
+  ipcMain.handle('bitchord-memory:stats', (event) => (fromPage(event) ? getMemoryStats() : null));
+  ipcMain.handle('bitchord-memory:trim-now', (event) => {
+    if (!fromPage(event)) return null;
+    trimAppMemory(mainWindow);
+    return getMemoryStats();
   });
 }
 
@@ -563,6 +608,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  discordRpc?.dispose();
   mediaKeys?.unregister();
   thumbar?.dispose();
   playbackFlush();

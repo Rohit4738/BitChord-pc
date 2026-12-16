@@ -34,8 +34,8 @@ export function useBestPart(enabled = true): {
   const heatQuery = useQuery({
     queryKey: ['best-part-heatmap', videoId],
     enabled: enabled && /^[A-Za-z0-9_-]{11}$/.test(videoId),
-    staleTime: Infinity,
-    gcTime: 30 * 60_000,
+    staleTime: 10 * 60_000,
+    gcTime: 10 * 60_000,
     retry: false,
     queryFn: () => fetchYoutubeHeatmap(videoId),
   });

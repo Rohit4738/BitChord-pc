@@ -10,7 +10,7 @@ export interface EffectColors {
 }
 
 const FRAME_MS = 1000 / 30;
-const MAX_BACKING_DIM = 1440;
+const MAX_BACKING_DIM = 960;
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
@@ -806,7 +806,7 @@ export function SongEffectLayer({
 
     const resize = (cssW: number, cssH: number) => {
       const cap = MAX_BACKING_DIM / Math.max(cssW, cssH, MAX_BACKING_DIM);
-      const scale = Math.min(window.devicePixelRatio || 1, 1.5) * cap;
+      const scale = Math.min(window.devicePixelRatio || 1, 1) * cap;
       width = Math.max(1, Math.round(cssW * scale));
       height = Math.max(1, Math.round(cssH * scale));
       if (canvas.width !== width || canvas.height !== height) {
@@ -878,6 +878,8 @@ export function SongEffectLayer({
       clearTimeout(timer);
       ro.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
+      canvas.width = 1;
+      canvas.height = 1;
     };
   }, [active, playing, reduced, spec.id, climaxRef, energyRef]);
 

@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import {
   BRIDGE_CHANNEL,
   errorResponse,
@@ -98,6 +98,31 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
       return () => ipcRenderer.removeListener('bitchord-desktop:deep-link', handler);
     },
   },
+  discord: {
+    state: () => ipcRenderer.invoke('bitchord-discord:state'),
+    setEnabled: (on: boolean) => ipcRenderer.invoke('bitchord-discord:set-enabled', on),
+    reconnect: () => ipcRenderer.invoke('bitchord-discord:reconnect'),
+    setPresence: (track: unknown, options: unknown) =>
+      ipcRenderer.send('bitchord-discord:set-presence', track, options),
+    onStateChange: (callback: (state: unknown) => void) => {
+      const handler = (_event: unknown, value: unknown) => callback(value);
+      ipcRenderer.on('bitchord-discord:state', handler);
+      return () => ipcRenderer.removeListener('bitchord-discord:state', handler);
+    },
+  },
+  memory: {
+    stats: () => ipcRenderer.invoke('bitchord-memory:stats'),
+    trim: () => ipcRenderer.invoke('bitchord-memory:trim-now'),
+  },
+});
+
+ipcRenderer.on('bitchord-memory:trim', () => {
+  try {
+    webFrame.clearCache();
+    (globalThis as { gc?: () => void }).gc?.();
+  } catch {
+    // Best-effort memory release.
+  }
 });
 
 window.addEventListener('message', (event: MessageEvent) => {
