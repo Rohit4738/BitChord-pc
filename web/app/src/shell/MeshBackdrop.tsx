@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { artworkAtPixels } from '@/lib/artwork';
 import {
   cachedBackdropTrio,
@@ -6,41 +6,26 @@ import {
   FALLBACK_TRIO,
   GRID,
   loadBackdropTrio,
+  mixVec3,
+  rgbCss,
   trioFromCells,
   type BackdropTrio,
-  type Vec3,
 } from '@/lib/meshPalette';
+import { useReducedMotion } from './reducedMotion';
+import { resolveThemeColors, SongEffectLayer } from './SongEffectLayer';
+import type { SongThemeSpec } from './songThemes';
 
 const FRAME_MS = 1000 / 30;
 const FADE_MS = 1400;
 const MAX_BACKING_DIM = 1440;
 
-const reducedMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
-function useReducedMotion(): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      reducedMotion?.addEventListener('change', onChange);
-      return () => reducedMotion?.removeEventListener('change', onChange);
-    },
-    () => reducedMotion?.matches ?? false,
-  );
-}
-
-function cssRgb([r, g, b]: Vec3, a: number): string {
-  return `rgb(${Math.round(r * 255)} ${Math.round(g * 255)} ${Math.round(b * 255)} / ${a})`;
-}
-
 /** Static multi-stop CSS gradient matching the Apple TV trio while the pill expands. */
 function cssBaseGradient(trio: BackdropTrio): string {
   return [
-    `radial-gradient(circle at 22% 28%, ${cssRgb(trio.prim, 0.85)} 0%, transparent 65%)`,
-    `radial-gradient(circle at 78% 72%, ${cssRgb(trio.acc, 0.58)} 0%, transparent 62%)`,
-    `linear-gradient(${cssRgb(trio.deep, 1)}, ${cssRgb(trio.deep, 1)})`,
+    `radial-gradient(circle at 22% 28%, ${rgbCss(trio.prim, 0.85)} 0%, transparent 65%)`,
+    `radial-gradient(circle at 78% 72%, ${rgbCss(trio.acc, 0.58)} 0%, transparent 62%)`,
+    `linear-gradient(${rgbCss(trio.deep, 1)}, ${rgbCss(trio.deep, 1)})`,
   ].join(', ');
-}
-
-function mixVec3(a: Vec3, b: Vec3, k: number): Vec3 {
-  return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 }
 
 const VERTEX = `attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }`;
@@ -109,7 +94,7 @@ void main() {
 }`;
 
 interface ShaderRenderer {
-  draw: (seconds: number, trioA: BackdropTrio, trioB: BackdropTrio, mixK: number) => void;
+  draw: (seconds: number, trioA: BackdropTrio, trioB: BackdropTrio, mixK: number, energyBoost?: number) => void;
   resize: (width: number, height: number) => void;
   dispose: () => void;
 }
@@ -174,25 +159,31 @@ function webglRenderer(canvas: HTMLCanvasElement): ShaderRenderer | null {
   resize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight);
 
   return {
-    draw(seconds, trioA, trioB, mixK) {
+    draw(seconds, trioA, trioB, mixK, energyBoost = 0) {
       const deep = mixK > 0.001 ? mixVec3(trioA.deep, trioB.deep, mixK) : trioA.deep;
       const prim = mixK > 0.001 ? mixVec3(trioA.prim, trioB.prim, mixK) : trioA.prim;
       const acc = mixK > 0.001 ? mixVec3(trioA.acc, trioB.acc, mixK) : trioA.acc;
 
-      // Glacial Apple TV-like drift (~45-90s cycles) and gentle diagonal curve rock.
-      const angle = -0.26 + 0.14 * Math.sin(seconds * 0.022);
+      // Glacial Apple TV-like drift smoothly accelerates during Best Part climax windows.
+      const angle = -0.26 + (0.14 + energyBoost * 0.16) * Math.sin(seconds * (0.022 + energyBoost * 0.06));
+      const amp = 1 + energyBoost * 0.25;
 
       gl.uniform2f(uRes, width, height);
-      gl.uniform1f(uTime, seconds);
+      gl.uniform1f(uTime, seconds * (1 + energyBoost * 2.2));
       gl.uniform3f(uDeep, deep[0], deep[1], deep[2]);
-      gl.uniform3f(uPrim, prim[0], prim[1], prim[2]);
+      gl.uniform3f(
+        uPrim,
+        Math.min(1, prim[0] * (1 + energyBoost * 0.16)),
+        Math.min(1, prim[1] * (1 + energyBoost * 0.16)),
+        Math.min(1, prim[2] * (1 + energyBoost * 0.16)),
+      );
       gl.uniform3f(uAcc, acc[0], acc[1], acc[2]);
       gl.uniform4f(
         uOrbit,
-        -0.42 + 0.18 * Math.sin(seconds * 0.024),
-        -0.18 + 0.14 * Math.cos(seconds * 0.019),
-        0.44 + 0.16 * Math.cos(seconds * 0.021),
-        0.16 + 0.15 * Math.sin(seconds * 0.017),
+        -0.42 + 0.18 * amp * Math.sin(seconds * 0.024),
+        -0.18 + 0.14 * amp * Math.cos(seconds * 0.019),
+        0.44 + 0.16 * amp * Math.cos(seconds * 0.021),
+        0.16 + 0.15 * amp * Math.sin(seconds * 0.017),
       );
       gl.uniform2f(uRot, Math.cos(angle), Math.sin(angle));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -219,7 +210,7 @@ function canvasRenderer(canvas: HTMLCanvasElement): ShaderRenderer | null {
       const deep = mixK > 0.001 ? mixVec3(trioA.deep, trioB.deep, mixK) : trioA.deep;
       const prim = mixK > 0.001 ? mixVec3(trioA.prim, trioB.prim, mixK) : trioA.prim;
       const acc = mixK > 0.001 ? mixVec3(trioA.acc, trioB.acc, mixK) : trioA.acc;
-      context.fillStyle = cssRgb(deep, 1);
+      context.fillStyle = rgbCss(deep, 1);
       context.fillRect(0, 0, sw, sh);
       const count = GRID * GRID;
       const side = Math.max(sw, sh);
@@ -230,8 +221,8 @@ function canvasRenderer(canvas: HTMLCanvasElement): ShaderRenderer | null {
         const cy = ((row + 0.5) / GRID + 0.12 * Math.cos(seconds * 0.019 + i)) * sh;
         const tint = (col + row) % 2 === 0 ? prim : acc;
         const gradient = context.createRadialGradient(cx, cy, 0, cx, cy, 0.7 * side);
-        gradient.addColorStop(0, cssRgb(tint, 0.85));
-        gradient.addColorStop(1, cssRgb(tint, 0));
+        gradient.addColorStop(0, rgbCss(tint, 0.85));
+        gradient.addColorStop(1, rgbCss(tint, 0));
         context.fillStyle = gradient;
         context.fillRect(0, 0, sw, sh);
       }
@@ -294,6 +285,9 @@ export function MeshBackdrop({
   active = true,
   paused = false,
   variant = 'simple',
+  themeSpec = null,
+  climaxRef,
+  energyRef,
 }: {
   artworkUrl: string | null;
   playing: boolean;
@@ -302,6 +296,12 @@ export function MeshBackdrop({
   paused?: boolean;
   /** 'simple' (default animated WebGL colour mesh) or 'glassy' (full-bleed blurred album cover + frosted scrim). */
   variant?: 'simple' | 'glassy';
+  /** Active custom song/genre theme preset (blends shader colours & enables SongEffectLayer). */
+  themeSpec?: SongThemeSpec | null;
+  /** Ref holding normalized 0..1 Best Part climax level for smooth GPU speed-up. */
+  climaxRef?: React.RefObject<number>;
+  /** Ref holding live normalized 0..1 audio RMS pulse. */
+  energyRef?: React.RefObject<number>;
 }) {
   const glassy = variant === 'glassy';
   const shaderHostRef = useRef<HTMLDivElement>(null);
@@ -309,6 +309,8 @@ export function MeshBackdrop({
   const animate = !glassy && active && playing && !still && !paused;
   const animateRef = useRef(animate);
   animateRef.current = animate;
+  const themeSpecRef = useRef(themeSpec);
+  themeSpecRef.current = themeSpec;
 
   const [trio, setTrio] = useState<BackdropTrio>(() => initialTrioFor(artworkUrl));
   const [generation, setGeneration] = useState(0);
@@ -409,7 +411,13 @@ export function MeshBackdrop({
         s.trioA = s.trioB;
         s.fadeStart = -Infinity;
       }
-      gpu.renderer.draw(gpu.seconds, s.trioA, s.trioB, mixK);
+      const spec = themeSpecRef.current;
+      const drawA = spec ? resolveThemeColors(spec, s.trioA) : s.trioA;
+      const drawB = spec ? resolveThemeColors(spec, s.trioB) : s.trioB;
+      const climax = climaxRef?.current ?? 0;
+      const energy = energyRef?.current ?? 0;
+      const boost = Math.min(1, climax * 0.85 + energy * 0.3);
+      gpu.renderer.draw(gpu.seconds, drawA, drawB, mixK, boost);
       // Pace redraws at ~30 fps via setTimeout + rAF so high-refresh panels skip idle GPU draws.
       if (running || rawFade < 1) {
         timer = window.setTimeout(
@@ -474,14 +482,26 @@ export function MeshBackdrop({
     return (
       <div className="absolute inset-0 -z-1 overflow-hidden bg-[#121212]" aria-hidden="true">
         <GlassyArtworkBackdrop artworkUrl={artworkUrl} />
+        {themeSpec && climaxRef && (
+          <SongEffectLayer
+            spec={themeSpec}
+            colors={trio}
+            playing={playing && !paused}
+            active={active}
+            climaxRef={climaxRef}
+            energyRef={energyRef}
+          />
+        )}
       </div>
     );
   }
 
+  const effectiveTrio = themeSpec ? resolveThemeColors(themeSpec, trio) : trio;
+
   return (
     <div
       className="absolute inset-0 -z-1 overflow-hidden bg-[#121212]"
-      style={{ background: cssBaseGradient(trio) }}
+      style={{ background: cssBaseGradient(effectiveTrio) }}
       aria-hidden="true"
     >
       <div
@@ -490,6 +510,16 @@ export function MeshBackdrop({
           shaderVisible ? 'opacity-100' : 'opacity-0'
         }`}
       />
+      {themeSpec && climaxRef && (
+        <SongEffectLayer
+          spec={themeSpec}
+          colors={trio}
+          playing={playing && !paused}
+          active={active}
+          climaxRef={climaxRef}
+          energyRef={energyRef}
+        />
+      )}
     </div>
   );
 }

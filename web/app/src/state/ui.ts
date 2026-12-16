@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { SONG_THEME_SPECS, type SongThemeSelection } from '@/shell/songThemes';
 
 export type SidePanel = 'up-next' | 'lyrics' | null;
 export type FullScreenPanel = 'lyrics' | 'queue' | null;
@@ -17,6 +18,13 @@ interface UiState {
   /** Full-screen backdrop style: 'simple' (colored mesh) or 'glassy' (frosted refractive glass). */
   fullScreenTheme: FullScreenTheme;
   setFullScreenTheme: (theme: FullScreenTheme) => void;
+  /** Custom kinetic song/genre background theme ('auto' matches playing song, 'off' uses standard backdrop). */
+  fullScreenFx: SongThemeSelection;
+  setFullScreenFx: (fx: SongThemeSelection) => void;
+  /** Distraction-free centered fullscreen lyrics stage mode. */
+  immersiveLyrics: boolean;
+  setImmersiveLyrics: (on: boolean) => void;
+  toggleImmersiveLyrics: () => void;
   /** Remembered right-hand column in the full-screen player; closed by default. */
   fullScreenPanel: FullScreenPanel;
   setFullScreenPanel: (panel: FullScreenPanel) => void;
@@ -57,6 +65,8 @@ const BANNER_KEY = 'bitchord:install-banner-dismissed';
 const THEME_KEY = 'bitchord:theme';
 const FS_PANEL_KEY = 'bitchord:fs-panel';
 const FS_THEME_KEY = 'bitchord:fs-theme';
+const FS_FX_KEY = 'bitchord:fs-fx';
+const IMMERSIVE_LYRICS_KEY = 'bitchord:immersive-lyrics';
 const SIDEBAR_COLLAPSED_KEY = 'bitchord:sidebar-collapsed';
 
 function readInitialSidebarCollapsed(): boolean {
@@ -83,6 +93,25 @@ function readInitialFsPanel(): FullScreenPanel {
 function readInitialFsTheme(): FullScreenTheme {
   const saved = localStorage.getItem(FS_THEME_KEY);
   return saved === 'glassy' ? 'glassy' : 'simple';
+}
+
+function readInitialFsFx(): SongThemeSelection {
+  try {
+    const saved = localStorage.getItem(FS_FX_KEY);
+    if (saved === 'off' || saved === 'auto') return saved;
+    if (saved && saved in SONG_THEME_SPECS) return saved as SongThemeSelection;
+  } catch {
+    // Ignore storage read failures.
+  }
+  return 'auto';
+}
+
+function readInitialImmersiveLyrics(): boolean {
+  try {
+    return localStorage.getItem(IMMERSIVE_LYRICS_KEY) === 'true';
+  } catch {
+    return false;
+  }
 }
 const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
 
@@ -122,6 +151,34 @@ export const useUi = create<UiState>()((set) => ({
     localStorage.setItem(FS_THEME_KEY, fullScreenTheme);
     set({ fullScreenTheme });
   },
+  fullScreenFx: readInitialFsFx(),
+  setFullScreenFx: (fullScreenFx) => {
+    try {
+      localStorage.setItem(FS_FX_KEY, fullScreenFx);
+    } catch {
+      // Ignore storage write failures.
+    }
+    set({ fullScreenFx });
+  },
+  immersiveLyrics: readInitialImmersiveLyrics(),
+  setImmersiveLyrics: (immersiveLyrics) => {
+    try {
+      localStorage.setItem(IMMERSIVE_LYRICS_KEY, String(immersiveLyrics));
+    } catch {
+      // Ignore storage write failures.
+    }
+    set({ immersiveLyrics });
+  },
+  toggleImmersiveLyrics: () =>
+    set((s) => {
+      const next = !s.immersiveLyrics;
+      try {
+        localStorage.setItem(IMMERSIVE_LYRICS_KEY, String(next));
+      } catch {
+        // Ignore storage write failures.
+      }
+      return { immersiveLyrics: next };
+    }),
   fullScreenPanel: readInitialFsPanel(),
   setFullScreenPanel: (fullScreenPanel) => {
     if (fullScreenPanel) localStorage.setItem(FS_PANEL_KEY, fullScreenPanel);

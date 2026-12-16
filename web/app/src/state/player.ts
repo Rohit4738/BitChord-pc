@@ -286,6 +286,12 @@ export function getMixBeat(): { phase: number | null } | null {
   return graph?.dj.mixBeat() ?? null;
 }
 
+/** Normalized 0..1 live audio energy pulse when Web Audio DSP is active (non-allocating). */
+export function sampleAudioPulse(): number {
+  if (!audioBus) return 0;
+  return Math.min(1, audioBus.dsp.measureRms() * 3.4);
+}
+
 function getDecks(): Promise<Deck[]> {
   decksPromise ??= (async () => {
     // Shaka, YouTube.js and googlevideo are the heavy part of the app; they

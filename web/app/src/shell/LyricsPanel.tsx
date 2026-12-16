@@ -825,9 +825,11 @@ function CanvasBackdrop({ url }: { url: string }) {
 }
 
 const panel = 'group/panel relative isolate flex min-h-0 flex-1 flex-col overflow-hidden';
-// The full-screen player's column (report §7): lines 26px, then 30px from 980px, 36px from 1320px and 42px from 1680px.
+// The full-screen player's column (report §7), enlarged seamlessly for Immersive Stage mode.
 const fullSizes =
-  '[--bitchord-lyric-size:26px] min-[980px]:[--bitchord-lyric-size:30px] min-[1320px]:[--bitchord-lyric-size:36px] min-[1680px]:[--bitchord-lyric-size:42px]';
+  '[--bitchord-lyric-size:28px] min-[980px]:[--bitchord-lyric-size:32px] min-[1320px]:[--bitchord-lyric-size:38px] min-[1680px]:[--bitchord-lyric-size:44px]';
+const immersiveSizes =
+  '[--bitchord-lyric-size:32px] min-[980px]:[--bitchord-lyric-size:38px] min-[1320px]:[--bitchord-lyric-size:46px] min-[1680px]:[--bitchord-lyric-size:54px]';
 
 type CommittedLyrics = {
   videoId: string;
@@ -846,6 +848,7 @@ export function LyricsPanel({
   paused = false,
   noBlur = false,
   darkSurface = false,
+  immersive = false,
 }: {
   variant?: 'panel' | 'full';
   deferMs?: number;
@@ -853,6 +856,8 @@ export function LyricsPanel({
   noBlur?: boolean;
   /** Forces dark-glass styling inside the full-screen video overlay regardless of app light mode. */
   darkSurface?: boolean;
+  /** Enlarged centered stage presentation inside immersive fullscreen lyrics mode. */
+  immersive?: boolean;
 }) {
   const lyrics = useLyrics();
   const hasTrack = usePlayer((s) => s.nowPlaying !== null);
@@ -926,7 +931,7 @@ export function LyricsPanel({
 
   return (
     <div
-      className={full ? `${panel} ${fullSizes}` : `${panel} ${panelThemeClass}`}
+      className={full ? `${panel} ${immersive ? immersiveSizes : fullSizes}` : `${panel} ${panelThemeClass}`}
       style={full ? { contain: 'layout style' } : undefined}
       data-light-lyrics={isLightPanel ? '' : undefined}
     >

@@ -260,3 +260,11 @@ export function meshPalette(url: string): Promise<Rgb[]> {
     return cells;
   });
 }
+
+export function mixVec3(a: Vec3, b: Vec3, k: number): Vec3 {
+  return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+}
+
+export function rgbCss([r, g, b]: Vec3, alpha: number): string {
+  return `rgb(${Math.round(r * 255)} ${Math.round(g * 255)} ${Math.round(b * 255)} / ${alpha})`;
+}
